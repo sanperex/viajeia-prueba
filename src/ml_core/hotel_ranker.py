@@ -185,10 +185,22 @@ class HotelRanker:
         mask = geo & (totals <= budget)  # RN-01: filtro estricto por presupuesto
         if not mask.any():
             return {"items": [], "min_budget_needed": int(totals[geo].min()), "no_hotels": False}
-
-        aspects = sum(self.hoteles[col].to_numpy() / 10.0 * w for col, w in ASPECT_WEIGHTS.items())
         query = " ".join([message] + (context.get("estilos") or []) + [context.get("acompanantes") or ""])
-        relevance = cosine_similarity(self.relevance_vectorizer.transform([query]), self.relevance_matrix)[0]
+        items = self._build_items(mask, nights, query, top_k, budget=budget)
+        return {"items": items, "min_budget_needed": None, "no_hotels": False}
+
+    def browse(self, mask: np.ndarray, nights: int = 2, query: str = "", top_k: int = 20) -> list[dict[str, Any]]:
+        """Catálogo: hoteles de ``mask`` con el mismo puntaje del ranking pero sin tope de presupuesto."""
+        if not mask.any():
+            return []
+        return self._build_items(mask, nights, query, top_k, budget=None)
+
+    def _build_items(self, mask: np.ndarray, nights: int, query: str, top_k: int,
+                     budget: int | None) -> list[dict[str, Any]]:
+        """Puntaje final (aspectos 60% + sentimiento 30% + relevancia 10%) y fichas de los Top-K."""
+        totals = self.hoteles["precio_noche_cop"].to_numpy() * nights
+        aspects = sum(self.hoteles[col].to_numpy() / 10.0 * w for col, w in ASPECT_WEIGHTS.items())
+        relevance = cosine_similarity(self.relevance_vectorizer.transform([query or ""]), self.relevance_matrix)[0]
         relevance_norm = relevance / relevance[mask].max() if relevance[mask].max() > 0 else relevance
         final = W_ASPECTS * aspects + W_SENTIMENT * self.sentiment_scores + W_RELEVANCE * relevance_norm
         final = np.where(mask, final, -1.0)
@@ -202,19 +214,20 @@ class HotelRanker:
                 "id": int(row["id"]), "nombre": row["nombre"], "destino": row["destino"],
                 "departamento": row["departamento"], "imagen_url": row["imagen_url"], "tags": split_pipe(row["tags"]),
                 "precio_noche_cop": int(row["precio_noche_cop"]), "noches": nights, "costo_total_cop": total,
-                "sobrante_cop": budget - total, "ml_score": round(float(final[idx]) * 100, 1),
+                "sobrante_cop": (budget - total) if budget is not None else 0, "ml_score": round(float(final[idx]) * 100, 1),
                 "sentimiento": round(float(self.sentiment_scores[idx]), 4),
                 "metricas": {ASPECT_LABELS[c]: float(row[c]) for c in ASPECT_WEIGHTS},
                 "resena_destacada": split_reviews(row["resenas_texto"])[0],
                 "justificacion": self._justify(row, float(self.sentiment_scores[idx]), total, budget, nights),
             })
-        return {"items": items, "min_budget_needed": None, "no_hotels": False}
+        return items
 
     @staticmethod
-    def _justify(row: pd.Series, sentiment: float, total: int, budget: int, nights: int) -> str:
+    def _justify(row: pd.Series, sentiment: float, total: int, budget: int | None, nights: int) -> str:
         """Justificación personalizada basada en los mejores aspectos y el sentimiento."""
         best = sorted(ASPECT_WEIGHTS, key=lambda c: row[c], reverse=True)[:2]
         aspects_txt = " y ".join(f"{ASPECT_LABELS[c]} ({row[c]:.1f}/10)" for c in best)
         tone = "muy positivas" if sentiment >= 0.75 else ("mayormente positivas" if sentiment >= 0.55 else "mixtas")
         return (f"Sobresale en {aspects_txt}; las reseñas son {tone} ({sentiment:.0%} de sentimiento positivo). "
-                f"{nights} noches cuestan {format_cop(total)} y te quedan {format_cop(budget - total)} de tu presupuesto.")
+                f"{nights} noches cuestan {format_cop(total)}"
+                + (f" y te quedan {format_cop(budget - total)} de tu presupuesto." if budget is not None else "."))

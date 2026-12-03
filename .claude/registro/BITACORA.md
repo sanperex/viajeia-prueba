@@ -24,3 +24,31 @@
 **Archivos tocados:** `src/backend/services/chat_service.py` (`_shortcut_reply`, `FOREIGN_PLACES`), `tests/test_ml_and_api.py`, `.claude/CLAUDE.md`.
 
 **Qué falta:** probar dictado con micrófono real (T05) y entrega final (T09).
+
+## 2026-12-03
+**Qué se hizo:** rediseño blanco + pastel, flujo de reservas y 4 modos de chat.
+- Backend: modos `presupuesto`, `estimacion`, `gustos`, `hoteles` en `chat_service.py` (`_detect_mode`). Tarjetas con `rating`, `price_per_night_cop`, `nights`, `days`. Respuesta con `mode`. 4 pruebas nuevas → 103 pasan.
+- Frontend modular: `components/{layout,chat,cards,booking,notifications,profile,ui}`, estado global en `store/TravelStore.jsx` (reservas, favoritos, perfil en LocalStorage).
+- Hotel → modal → "Reservar este hotel" → botón verde "Tu reservación ha sido reservada". Campanita con badge → agendar fechas/horarios → modal de resumen → "Mis viajes".
+- Sidebar: borrar un chat (papelera) + "Limpiar historial" con confirmación. Vista "Mis viajes": perfil, historial, favoritos, preferencias (se mandan como contexto inicial de cada chat nuevo).
+- Se quitó el modo oscuro (la identidad ahora es blanco + pastel).
+- Revisado en navegador: reservar, agendar, resumen, Mis viajes, favoritos, borrar chat, móvil. Sin errores de consola.
+
+**Archivos tocados:** `src/backend/services/chat_service.py`, `src/backend/schemas/travel.py`, `tests/test_ml_and_api.py`, `src/frontend/{tailwind.config.js,index.html}`, `src/frontend/src/**`.
+
+**Qué falta:** probar dictado con micrófono real (T05), entrega final (T09). Las reservas son de demostración (solo LocalStorage, sin backend).
+
+## 2026-12-03 (tarde)
+**Qué se hizo:** backend completo con persistencia y frontend conectado.
+- SQLite (`src/backend/storage.py`) para chats, reservas, agenda, checklist, favoritos y perfil, por usuario (`X-User-Id`).
+- Routers nuevos: `chat`, `catalog` (`/api/hoteles`, `/api/presupuesto`, filtros de `/api/destinos`), `reservations` (+ `/api/notificaciones`), `users` (chats, favoritos, perfil, `/api/sync`). `main.py` solo arma la app.
+- `hotel_ranker.browse()` reutiliza el puntaje del ranking para el catálogo. `chat_service.estimate_trip()` se usa en el chat y en `/api/presupuesto`.
+- `.env.example` (raíz y frontend), `config.py` lee `.env` sin dependencias. `seed.py` crea datos demo.
+- Frontend: `TravelStore` maneja chats + reservas + favoritos + perfil; cola offline (outbox) que se reenvía al reconectar; migra datos viejos de LocalStorage.
+- Mis viajes: resumen (próximo viaje, total), checklist por viaje, "Retomar chat". Etiquetas: Desayuno incluido, Cerca del centro, Ideal pareja/familia.
+- Ficha actualizada: PROJECT_SPEC (alcance, flujo, persistencia, v1.2), PLAN (persistencia), README (endpoints, seed, prueba E2E).
+- 116 pruebas pasan. Probado en navegador: sync con servidor, agenda, chat guardado, modo offline y reconexión.
+
+**Archivos tocados:** `src/backend/{config,storage,deps,seed}.py`, `src/backend/routers/*`, `src/backend/schemas/user.py`, `src/backend/services/trips_service.py`, `src/backend/main.py`, `src/ml_core/hotel_ranker.py`, `tests/{conftest,test_user_api}.py`, `src/frontend/src/**`, `docs/*`, `README.md`, `.env.example`, `.gitignore`.
+
+**Qué falta:** micrófono real (T05), entrega final (T09). Sin login real (usuario por cabecera).

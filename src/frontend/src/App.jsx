@@ -1,62 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Menu, Moon, SendHorizontal, Sun, Wifi, WifiOff } from "lucide-react";
-import Sidebar from "./components/Sidebar";
-import ChatMessage, { ThinkingIndicator } from "./components/ChatMessage";
-import VoiceControls, { speakText, stopSpeaking } from "./components/VoiceControls";
-import WelcomeScreen from "./components/WelcomeScreen";
+import { WifiOff } from "lucide-react";
+import Sidebar from "./components/layout/Sidebar";
+import Header from "./components/layout/Header";
+import ChatMessage, { ThinkingIndicator } from "./components/chat/ChatMessage";
+import ChatComposer from "./components/chat/ChatComposer";
+import WelcomeScreen from "./components/chat/WelcomeScreen";
+import { speakText, stopSpeaking } from "./components/chat/VoiceControls";
+import HotelDetailModal from "./components/booking/HotelDetailModal";
+import DestinationDetailModal from "./components/booking/DestinationDetailModal";
+import TripSummaryModal from "./components/booking/TripSummaryModal";
+import ProfileView from "./components/profile/ProfileView";
+import usePersistentState from "./hooks/usePersistentState";
+import { NEW_CHAT_TITLE, contextFromProfile, createChat, useTravelStore } from "./store/TravelStore";
 import { BackendOfflineError, checkHealth, sendChatMessage } from "./services/travelApi";
-import { createId, loadJSON, saveJSON } from "./utils/format";
+import { createId } from "./utils/format";
 
-const STORAGE_CHATS = "viajaia.chats.v2";
 const STORAGE_ACTIVE = "viajaia.activeChat.v2";
-const STORAGE_THEME = "viajaia.theme";
 const STORAGE_HANDS_FREE = "viajaia.handsFree";
-const NEW_CHAT_TITLE = "Nuevo viaje";
-
-function createChat() {
-  return { id: createId(), title: NEW_CHAT_TITLE, messages: [], context: {}, updatedAt: Date.now() };
-}
-
-function initialTheme() {
-  const saved = loadJSON(STORAGE_THEME, null);
-  if (saved) return saved;
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-const STATUS_STYLES = {
-  online: { label: "IA conectada", icon: Wifi, className: "bg-selva-600/10 text-selva-700 dark:text-selva-300" },
-  degraded: { label: "Modelos sin cargar", icon: AlertTriangle, className: "bg-arena-200/60 text-arena-800 dark:text-arena-200" },
-  offline: { label: "Backend apagado", icon: WifiOff, className: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-200" },
-  checking: { label: "Conectando…", icon: Wifi, className: "bg-white/60 text-tinta-700/70 dark:bg-white/5 dark:text-selva-100/60" },
-};
 
 export default function App() {
-  const [chats, setChats] = useState(() => {
-    const saved = loadJSON(STORAGE_CHATS, []);
-    return Array.isArray(saved) && saved.length ? saved : [createChat()];
-  });
-  const [activeChatId, setActiveChatId] = useState(() => loadJSON(STORAGE_ACTIVE, null));
-  const [theme, setTheme] = useState(initialTheme);
-  const [handsFree, setHandsFree] = useState(() => loadJSON(STORAGE_HANDS_FREE, false));
+  const { profile, activeReservations, chats: safeChats, addChat, updateChat, deleteChat, clearChats, syncNow, syncState } = useTravelStore();
+  const [activeChatId, setActiveChatId] = usePersistentState(STORAGE_ACTIVE, null);
+  const [handsFree, setHandsFree] = usePersistentState(STORAGE_HANDS_FREE, false);
+  const [view, setView] = useState("chat"); // "chat" | "trips"
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [backendStatus, setBackendStatus] = useState("checking");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
   const [notice, setNotice] = useState(null);
-  const voiceRef = useRef(null);
+  const [openCard, setOpenCard] = useState(null);
+  const [summary, setSummary] = useState(null); // { reservation, justScheduled }
+  const composerRef = useRef(null);
   const scrollRef = useRef(null);
-  const textareaRef = useRef(null);
 
-  const activeChat = useMemo(() => chats.find((chat) => chat.id === activeChatId) || chats[0], [chats, activeChatId]);
-
-  // ---------------- Persistencia y tema ----------------
-  useEffect(() => saveJSON(STORAGE_CHATS, chats), [chats]);
-  useEffect(() => saveJSON(STORAGE_ACTIVE, activeChat?.id), [activeChat?.id]);
-  useEffect(() => saveJSON(STORAGE_HANDS_FREE, handsFree), [handsFree]);
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    saveJSON(STORAGE_THEME, theme);
-  }, [theme]);
+  const activeChat = useMemo(() => safeChats.find((c) => c.id === activeChatId) || safeChats[0], [safeChats, activeChatId]);
 
   // ---------------- Estado del backend ----------------
   const refreshHealth = useCallback(async () => {
@@ -68,6 +46,13 @@ export default function App() {
     }
   }, []);
 
+  // Al volver la conexión se envían los cambios que quedaron en cola.
+  const syncRef = useRef(syncNow);
+  syncRef.current = syncNow;
+  useEffect(() => {
+    if (backendStatus === "online" && syncState === "local") syncRef.current();
+  }, [backendStatus, syncState]);
+
   useEffect(() => {
     refreshHealth();
     const intervalId = setInterval(refreshHealth, 30000);
@@ -75,18 +60,15 @@ export default function App() {
   }, [refreshHealth]);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [activeChat?.messages.length, isLoading]);
+    if (view === "chat") scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    else scrollRef.current?.scrollTo({ top: 0 });
+  }, [activeChat?.messages.length, isLoading, view]);
 
   useEffect(() => {
     if (!notice) return undefined;
     const timeoutId = setTimeout(() => setNotice(null), 5000);
     return () => clearTimeout(timeoutId);
   }, [notice]);
-
-  const updateChat = useCallback((chatId, updater) => {
-    setChats((current) => current.map((chat) => (chat.id === chatId ? { ...updater(chat), updatedAt: Date.now() } : chat)));
-  }, []);
 
   // ---------------- Envío de mensajes ----------------
   const sendMessage = useCallback(
@@ -98,6 +80,7 @@ export default function App() {
       }
       if (isLoading || !activeChat) return;
       const chatId = activeChat.id;
+      setView("chat");
       stopSpeaking();
       setInput("");
       updateChat(chatId, (chat) => ({
@@ -108,8 +91,11 @@ export default function App() {
           : [...chat.messages.filter((m) => m.role !== "error"), { id: createId(), role: "user", text }],
       }));
       setIsLoading(true);
+      // Las preferencias guardadas arrancan el contexto de cada chat nuevo.
+      const isFirstTurn = !activeChat.messages.some((m) => m.role === "assistant");
+      const context = isFirstTurn ? { ...contextFromProfile(profile), ...activeChat.context } : activeChat.context || {};
       try {
-        const response = await sendChatMessage(text, activeChat.context || {});
+        const response = await sendChatMessage(text, context, chatId);
         setBackendStatus("online");
         updateChat(chatId, (chat) => ({
           ...chat,
@@ -122,11 +108,11 @@ export default function App() {
               text: response.reply,
               cards: response.cards,
               suggestions: response.suggestions,
-              meta: { intent: response.intent, intentLabel: response.intent_label, confidence: response.confidence },
+              meta: { intent: response.intent, intentLabel: response.intent_label, confidence: response.confidence, mode: response.mode },
             },
           ],
         }));
-        if (handsFree) speakText(response.reply, { onEnd: () => voiceRef.current?.startListening() });
+        if (handsFree) speakText(response.reply, { onEnd: () => composerRef.current?.startListening() });
       } catch (error) {
         if (error instanceof BackendOfflineError) setBackendStatus("offline");
         updateChat(chatId, (chat) => ({
@@ -137,112 +123,104 @@ export default function App() {
         setIsLoading(false);
       }
     },
-    [activeChat, handsFree, isLoading, updateChat]
+    [activeChat, handsFree, isLoading, profile, updateChat]
   );
 
-  const handleNewChat = () => {
-    const existingEmpty = chats.find((chat) => chat.messages.length === 0);
-    const chat = existingEmpty || createChat();
-    if (!existingEmpty) setChats((current) => [chat, ...current]);
-    setActiveChatId(chat.id);
+  // ---------------- Chats ----------------
+  const goToChat = (id) => {
+    setActiveChatId(id);
+    setView("chat");
     setSidebarOpen(false);
+  };
+
+  const handleNewChat = () => {
+    const existingEmpty = safeChats.find((c) => c.messages.length === 0);
+    const chat = existingEmpty || createChat();
+    if (!existingEmpty) addChat(chat);
+    goToChat(chat.id);
     stopSpeaking();
-    textareaRef.current?.focus();
+    composerRef.current?.focus();
   };
 
   const handleDeleteChat = (chatId) => {
-    setChats((current) => {
-      const remaining = current.filter((chat) => chat.id !== chatId);
-      return remaining.length ? remaining : [createChat()];
-    });
+    deleteChat(chatId);
     if (chatId === activeChat?.id) setActiveChatId(null);
   };
 
-  const handleKeyDown = (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      sendMessage(input);
-    }
+  const handleClearHistory = () => {
+    setActiveChatId(clearChats().id);
+    setView("chat");
   };
 
-  useEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
-  }, [input]);
+  const openTrips = () => {
+    setView("trips");
+    setSidebarOpen(false);
+  };
 
-  const status = STATUS_STYLES[backendStatus];
-  const StatusIcon = status.icon;
+  const showSummary = (reservation, justScheduled = false) => setSummary({ reservation, justScheduled });
+
   const messages = activeChat?.messages || [];
   const lastError = messages[messages.length - 1]?.role === "error" ? messages[messages.length - 1] : null;
 
   return (
-    <div className="flex h-full overflow-hidden">
+    <div className="flex h-full overflow-hidden bg-white">
       <Sidebar
-        chats={chats}
+        chats={safeChats}
         activeChatId={activeChat?.id}
-        activeContext={activeChat?.context}
-        onSelectChat={(id) => {
-          setActiveChatId(id);
-          setSidebarOpen(false);
-        }}
+        view={view}
+        tripsCount={activeReservations.length}
+        onSelectChat={goToChat}
         onNewChat={handleNewChat}
         onDeleteChat={handleDeleteChat}
+        onClearHistory={handleClearHistory}
+        onOpenTrips={openTrips}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
-        {/* Encabezado */}
-        <header className="flex items-center gap-3 px-4 pb-2 pt-4 sm:px-6">
-          <button type="button" className="icon-btn lg:hidden" onClick={() => setSidebarOpen(true)} aria-label="Abrir historial">
-            <Menu className="h-5 w-5" />
-          </button>
-          <h2 className="min-w-0 flex-1 truncate font-display text-lg font-semibold text-selva-900 dark:text-white">
-            {activeChat?.title || NEW_CHAT_TITLE}
-          </h2>
-          <button
-            type="button"
-            onClick={refreshHealth}
-            className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold sm:inline-flex ${status.className}`}
-            title="Verificar conexión con el backend"
-          >
-            <StatusIcon className="h-3.5 w-3.5" /> {status.label}
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setTheme((value) => (value === "dark" ? "light" : "dark"))}
-            aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
-          >
-            {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-          </button>
-        </header>
+        <Header
+          title={view === "trips" ? "Mis viajes" : activeChat?.title || NEW_CHAT_TITLE}
+          context={view === "chat" ? activeChat?.context : null}
+          status={backendStatus}
+          onRefresh={refreshHealth}
+          onMenu={() => setSidebarOpen(true)}
+          onOpenTrips={openTrips}
+          bellOpen={bellOpen}
+          onBellChange={setBellOpen}
+          onScheduled={(reservation) => showSummary(reservation, true)}
+          onShowSummary={(reservation) => showSummary(reservation)}
+        />
 
-        {backendStatus === "offline" && (
-          <div className="mx-4 mb-2 flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-xs text-rose-800 sm:mx-6 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
+        {backendStatus === "offline" && view === "chat" && (
+          <div className="mx-4 mt-3 flex items-start gap-2 rounded-2xl bg-rose-50 px-4 py-3 text-xs text-rose-800 ring-1 ring-rose-100 sm:mx-6">
             <WifiOff className="mt-0.5 h-4 w-4 flex-none" />
             <p>
-              El backend no responde. Enciéndelo desde la raíz del proyecto con{" "}
-              <code className="rounded bg-rose-100 px-1.5 py-0.5 font-mono dark:bg-rose-900/60">uvicorn src.backend.main:app --port 8000</code>{" "}
-              y vuelve a intentar.
+              El backend no responde. Enciéndelo desde la raíz con{" "}
+              <code className="rounded bg-rose-100 px-1.5 py-0.5 font-mono">uvicorn src.backend.main:app --port 8000</code> y vuelve a intentar.
             </p>
           </div>
         )}
 
-        {/* Conversación */}
         <div ref={scrollRef} className="scroll-soft flex-1 overflow-y-auto px-4 sm:px-6">
-          {messages.length === 0 ? (
-            <WelcomeScreen onPick={(text) => sendMessage(text)} />
+          {view === "trips" ? (
+            <ProfileView
+              chats={safeChats}
+              onShowSummary={showSummary}
+              onAsk={sendMessage}
+              onResumeChat={goToChat}
+            />
+          ) : messages.length === 0 ? (
+            <WelcomeScreen onPick={(text) => sendMessage(text)} name={profile.nombre} />
           ) : (
-            <div className="mx-auto max-w-6xl space-y-6 py-4">
+            <div className="mx-auto max-w-6xl space-y-8 py-6">
               {messages.map((message, index) => (
                 <ChatMessage
                   key={message.id}
                   message={message}
                   isLast={index === messages.length - 1}
                   onSuggestion={(text) => sendMessage(text)}
+                  onOpenCard={setOpenCard}
                   onRetry={message === lastError ? () => sendMessage(message.retryText, { isRetry: true }) : undefined}
                 />
               ))}
@@ -251,59 +229,48 @@ export default function App() {
           )}
         </div>
 
-        {/* Barra de entrada */}
-        <div className="px-4 pb-4 pt-2 sm:px-6">
-          <div className="mx-auto max-w-4xl">
-            {notice && (
-              <p className="mb-2 rounded-xl bg-arena-100 px-3 py-2 text-xs font-medium text-arena-900 animate-fade-up dark:bg-arena-900/40 dark:text-arena-100" role="alert">
-                {notice}
-              </p>
-            )}
-            <form
-              className="glass-strong flex items-end gap-2 rounded-3xl p-2 pl-4 transition focus-within:shadow-glow"
-              onSubmit={(event) => {
-                event.preventDefault();
-                sendMessage(input);
-              }}
-            >
-              <textarea
-                ref={textareaRef}
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                onKeyDown={handleKeyDown}
-                rows={1}
-                maxLength={600}
-                placeholder="Ej: 1 millón para 4 días de playa…"
-                className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent py-3 text-sm text-tinta-900 placeholder:text-tinta-700/40 focus:outline-none dark:text-white dark:placeholder:text-selva-100/30"
-                aria-label="Mensaje para ViajaIA"
-              />
-              <VoiceControls
-                ref={voiceRef}
-                disabled={isLoading}
-                handsFree={handsFree}
-                onToggleHandsFree={() => {
-                  if (handsFree) stopSpeaking();
-                  setHandsFree((value) => !value);
-                }}
-                onTranscript={setInput}
-                onFinalTranscript={(text) => (handsFree ? sendMessage(text) : setInput(text))}
-                onError={setNotice}
-              />
-              <button
-                type="submit"
-                disabled={isLoading || !input.trim()}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-selva-600 to-selva-800 text-white shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="Enviar mensaje"
-              >
-                <SendHorizontal className="h-5 w-5" />
-              </button>
-            </form>
-            <p className="mt-2 text-center text-[11px] text-tinta-700/50 dark:text-selva-100/40">
-              Precios estimados en COP por persona · Datos de hoteles de demostración · Tu voz se procesa en el navegador y no se guarda.
-            </p>
-          </div>
-        </div>
+        {view === "chat" && (
+          <ChatComposer
+            ref={composerRef}
+            value={input}
+            onChange={setInput}
+            onSend={sendMessage}
+            isLoading={isLoading}
+            handsFree={handsFree}
+            onToggleHandsFree={() => setHandsFree((v) => !v)}
+            notice={notice}
+            onNotice={setNotice}
+          />
+        )}
       </main>
+
+      {openCard?.type === "hotel" && (
+        <HotelDetailModal
+          card={openCard}
+          chatId={activeChat?.id}
+          onClose={() => setOpenCard(null)}
+          onOpenNotifications={() => {
+            setOpenCard(null);
+            setBellOpen(true);
+          }}
+        />
+      )}
+      {openCard?.type === "destino" && <DestinationDetailModal card={openCard} onClose={() => setOpenCard(null)} onAsk={sendMessage} />}
+      {summary && (
+        <TripSummaryModal
+          reservation={summary.reservation}
+          justScheduled={summary.justScheduled}
+          onClose={() => setSummary(null)}
+          onGoToTrips={
+            view === "trips"
+              ? undefined
+              : () => {
+                  setSummary(null);
+                  openTrips();
+                }
+          }
+        />
+      )}
     </div>
   );
 }

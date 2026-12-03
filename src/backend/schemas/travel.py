@@ -35,6 +35,8 @@ class ChatRequest(BaseModel):
 
     message: str = Field(..., min_length=1, max_length=600)
     context: TravelContext = Field(default_factory=TravelContext)
+    chat_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{1,64}$",
+                                description="Si llega, el turno se guarda en el historial de ese chat")
 
     @field_validator("message")
     @classmethod
@@ -74,6 +76,11 @@ class RecommendationCard(BaseModel):
     mejor_temporada: str | None = None
     highlight_review: str | None = None
     cluster: str | None = None
+    rating: float | None = Field(None, ge=0, le=5, description="Calificación 0-5 para mostrar en la tarjeta")
+    nights: int | None = None
+    days: int | None = None
+    price_per_night_cop: int | None = None
+    price_per_day_cop: int | None = None
 
 
 class ChatResponse(BaseModel):
@@ -89,6 +96,8 @@ class ChatResponse(BaseModel):
     context: TravelContext
     entities: dict
     suggestions: list[str]
+    mode: str = Field("estandar", description="estandar | presupuesto | estimacion | gustos | hoteles | conversacion")
+    chat_id: str | None = None
 
 
 class DestinoSummary(BaseModel):

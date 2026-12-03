@@ -198,7 +198,7 @@ def test_chat_cp01_exploration(client):
     data = response.json()
     assert response.status_code == 200 and data["intent"] == "INTENCION_A"
     assert data["context"]["presupuesto_cop"] == 800_000 and "naturaleza" in data["context"]["estilos"]
-    assert 1 <= len(data["cards"]) <= 5
+    assert 1 <= len([c for c in data["cards"] if c["type"] == "destino"]) <= 5
     assert all(card["estimated_cost_cop"] <= 800_000 and card["justification"] for card in data["cards"])
 
 
@@ -260,3 +260,37 @@ def test_chat_foreign_destination_is_rejected(client, message):
 def test_chat_greeting_with_data_still_recommends(client):
     data = client.post("/api/chat", json={"message": "hola, tengo 2 millones para 5 días de playa"}).json()
     assert data["cards"]
+
+
+# --------------------------------------------------------------------------
+# Modos rápidos del chat (chips): presupuesto, estimación, gustos y hoteles
+# --------------------------------------------------------------------------
+def test_mode_budget_assumes_days_and_adds_hotels(client):
+    data = client.post("/api/chat", json={"message": "Tengo $1.200.000 COP, ¿qué destinos me recomiendas?"}).json()
+    assert data["mode"] == "presupuesto" and not data["needs_clarification"]
+    assert data["context"]["dias"] == 3
+    assert data["cards"] and all(c["estimated_cost_cop"] <= 1_200_000 for c in data["cards"])
+    assert any(c["type"] == "hotel" for c in data["cards"])
+
+
+def test_mode_estimate_breaks_down_costs(client):
+    data = client.post("/api/chat", json={"message": "Quiero ir 4 días a Cartagena, ¿cuánto presupuesto necesito?"}).json()
+    assert data["mode"] == "estimacion" and data["cards"][0]["type"] == "destino"
+    labels = " ".join(item["label"] for item in data["cards"][0]["cost_breakdown"])
+    assert all(word in labels for word in ("Hospedaje", "Alimentación", "Transporte", "Actividades", "Total"))
+    total = data["cards"][0]["estimated_cost_cop"]
+    assert total == sum(i["value_cop"] for i in data["cards"][0]["cost_breakdown"][:-1])
+    assert any(c["type"] == "hotel" for c in data["cards"])
+
+
+def test_mode_tastes_without_budget(client):
+    data = client.post("/api/chat", json={"message": "Busco playa tranquila para ir en pareja, ¿qué me recomiendas?"}).json()
+    assert data["mode"] == "gustos" and data["cards"]
+    assert all(c["type"] == "destino" and c["remaining_cop"] == 0 for c in data["cards"])
+
+
+def test_mode_hotels_by_city_without_budget(client):
+    data = client.post("/api/chat", json={"message": "Hoteles en Cartagena"}).json()
+    assert data["mode"] == "hoteles" and data["cards"]
+    assert all(c["type"] == "hotel" and "Cartagena" in c["subtitle"] for c in data["cards"])
+    assert all(0 <= c["rating"] <= 5 and c["price_per_night_cop"] > 0 for c in data["cards"])

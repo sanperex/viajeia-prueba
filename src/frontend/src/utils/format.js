@@ -42,3 +42,30 @@ export function saveJSON(key, value) {
     /* almacenamiento lleno o bloqueado: se ignora */
   }
 }
+
+/** "2026-12-24" -> "mié, 24 dic 2026" (fecha local, sin desfase de zona horaria). */
+export function formatDate(isoDate) {
+  if (!isoDate) return "—";
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+/** Noches entre dos fechas ISO (0 si son inválidas o están al revés). */
+export function nightsBetween(checkIn, checkOut) {
+  if (!checkIn || !checkOut) return 0;
+  const diff = (new Date(`${checkOut}T00:00:00`) - new Date(`${checkIn}T00:00:00`)) / 86400000;
+  return Number.isFinite(diff) && diff > 0 ? Math.round(diff) : 0;
+}
+
+/** Fecha ISO de hoy + n días, en hora local. */
+export function isoDateFromToday(offsetDays = 0) {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** "Juan Pérez" -> "JP" */
+export function initials(name) {
+  return (name || "V").trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "V";
+}

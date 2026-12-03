@@ -42,10 +42,14 @@ Desarrollar una aplicación web conversacional multimodal basada en Machine Lear
 - Clasificación automática de intención del usuario (Intención A: Exploración, Intención B: Búsqueda específica, Intención C: Plan cerrado/Hospedaje) y extracción de entidades (NER).
 - Formulación de 1 o 2 preguntas aclaratorias cortas cuando falte información crítica del viaje (como presupuesto o duración).
 - Recomendación híbrida de destinos y ranking Top 5 de hoteles/lugares con tarjetas visuales enriquecidas (foto, presupuesto estimado, puntuación ML, etiquetas y justificación).
+- Cuatro modos de conversación con chips: "tengo presupuesto, ¿a dónde voy?", "¿cuánto necesito para un destino?" (desglose de hospedaje, comida, transporte y actividades), "por mis gustos" y "hoteles por ciudad o región".
+- Reserva **simulada** de hoteles (sin pago), campanita de notificaciones, agenda de fechas/horarios con confirmación y checklist de viaje.
+- Vista de usuario "Mis viajes": viajes reservados/agendados, favoritos, preferencias (que la IA usa como contexto) y retomar el chat de cada viaje.
+- Historial de chats en servidor (SQLite) con borrado individual o total, y respaldo local si el backend no responde.
 
 ### No incluye
 
-- Pasarela de pagos, reservas directas en tiempo real ni emisión de tiquetes aéreos o vouchers hoteleros.
+- Pasarela de pagos ni reservas reales con los hoteles (las reservas son de demostración), ni emisión de tiquetes aéreos o vouchers hoteleros.
 - Conexión en vivo a APIs comerciales de tarifas dinámicas de aerolíneas o cadenas hoteleras (se opera sobre datasets curados y procesados).
 - Creación de cuentas de usuario con autenticación bancaria o almacenamiento de documentos de identidad y grabaciones de audio sin procesar.
 
@@ -178,12 +182,14 @@ viaja-ia/
 2. El frontend envía el mensaje al backend FastAPI donde se valida el formato y se ejecuta el análisis NLP (clasificación de intención y extracción de entidades).
 3. Si faltan datos clave (presupuesto o días), el asistente responde con 1 o 2 preguntas cortas; si el perfil está completo, ejecuta el recomendador híbrido o el ranker de hoteles respetando el presupuesto.
 4. El frontend recibe la respuesta estructurada, muestra el mensaje conversacional junto con las tarjetas interactivas y reproduce el audio si el modo manos libres está activo.
+5. Al tocar un hotel se abre su detalle; "Reservar este hotel" crea la reserva (`POST /api/reservas`) y el botón cambia a "Tu reservación ha sido reservada".
+6. Desde la campanita el usuario agenda check-in/check-out, horarios y huéspedes (`PUT /api/reservas/{id}/agenda`); una ventana confirma el resumen y el viaje queda en "Mis viajes".
 
 ## 15. Persistencia de datos
 
-- **Datos que deben guardarse:** Datasets procesados de destinos turísticos y reseñas de hoteles, artefactos entrenados de los modelos de ML (`.joblib`/`.pkl`) e historial temporal de conversaciones de la sesión.
-- **Ubicación:** Archivos locales en `data/processed/` y `models/` en el servidor; historial de chat en `LocalStorage` del navegador del usuario.
-- **Duración:** Permanente en el repositorio/servidor para datasets y modelos entrenados; temporal durante la sesión o hasta que el usuario limpie el historial en el navegador.
+- **Datos que deben guardarse:** Datasets procesados de destinos turísticos y reseñas de hoteles, artefactos entrenados de los modelos de ML (`.joblib`/`.pkl`), chats, reservas, agenda, checklist, favoritos y preferencias del viajero.
+- **Ubicación:** `data/processed/` y `models/` en el servidor; datos del viajero en SQLite (`data/app/viajaia.db`, configurable con `VIAJAIA_DB_PATH`), separados por usuario (cabecera `X-User-Id`). El navegador guarda una copia en `LocalStorage` y una cola de cambios pendientes si el backend está apagado.
+- **Duración:** Permanente para datasets, modelos y base SQLite hasta que el usuario borre sus chats o cancele sus reservas.
 - **Protección:** No se almacenan audios crudos ni datos personales sensibles; las claves de entorno (`.env`) quedan excluidas del control de versiones mediante `.gitignore`.
 
 ## 16. Reglas de negocio
@@ -262,3 +268,4 @@ Al finalizar el proyecto, **ViajaIA** funcionará como una aplicación web conve
 |---|---|---|---|
 | 1.0 | 2026-11-30 | Especificación inicial | Emanuel Ocampo Tobón y Santiago Pérez Calle |
 | 1.1 | 2026-12-01 | Implementación completa: datasets de Colombia en COP, modelos ML reales, API FastAPI, interfaz premium y 93 pruebas automáticas. NLP sin spaCy. | Santiago Pérez Calle |
+| 1.2 | 2026-12-03 | Diseño blanco + pastel, 4 modos de chat, reservas simuladas con campanita y agenda, vista "Mis viajes", persistencia SQLite con endpoints de reservas, chats, favoritos y perfil. 116 pruebas. | Santiago Pérez Calle |

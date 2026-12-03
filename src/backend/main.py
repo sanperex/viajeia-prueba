@@ -3,10 +3,19 @@
 Ejecutar desde la raíz del repositorio:
     uvicorn src.backend.main:app --reload --port 8000
 
-Endpoints:
-    GET  /api/health    Estado de modelos y datasets cargados.
-    POST /api/chat      Turno conversacional: NLP -> recomendador / ranker -> tarjetas.
-    GET  /api/destinos  Catálogo rápido de destinos colombianos con filtros.
+Endpoints (documentación interactiva en http://localhost:8000/docs):
+    GET    /api/health                      Estado de modelos, datasets y base de datos.
+    POST   /api/chat                        Turno conversacional (guarda el turno si llega ``chat_id``).
+    GET    /api/destinos                    Destinos por región, estilo, costo o presupuesto total.
+    GET    /api/hoteles[/{id}]              Hoteles por ciudad, región, precio por noche y estilo.
+    GET    /api/presupuesto                 ¿Cuánto necesito? para un destino y N días.
+    POST   /api/reservas                    Reservar un hotel.        GET /api/reservas[/{id}]
+    PUT    /api/reservas/{id}/agenda        Fechas, horarios y huéspedes (pasa a "agendado").
+    PUT    /api/reservas/{id}/checklist     Checklist del viaje.      DELETE /api/reservas/{id}
+    GET    /api/notificaciones              Avisos de la campanita.
+    GET    /api/chats[/{id}]  PUT /api/chats/{id}  DELETE /api/chats/{id}  DELETE /api/chats
+    GET    /api/favoritos  POST /api/favoritos  DELETE /api/favoritos/{clave}
+    GET    /api/perfil  PUT /api/perfil  GET /api/sync
 """
 
 from __future__ import annotations
@@ -17,27 +26,31 @@ from contextlib import asynccontextmanager
 
 os.environ.setdefault("LOKY_MAX_CPU_COUNT", "4")
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from src.backend.schemas.travel import (ChatRequest, ChatResponse, DestinoSummary, HealthResponse)
+from src.backend.config import get_settings
+from src.backend.routers import catalog, chat, reservations, users
+from src.backend.schemas.travel import HealthResponse
 from src.backend.services.chat_service import ChatService
+from src.backend.storage import TravelStorage
 from src.ml_core.hotel_ranker import HotelRanker
 from src.ml_core.nlp_engine import NLPEngine
 from src.ml_core.recommender import HybridRecommender
-from src.ml_core.text_utils import normalize_text, split_pipe
 
 logger = logging.getLogger("viajaia")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+SETTINGS = get_settings()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Carga una sola vez los modelos ``.joblib`` y datasets al iniciar (sin reentrenar)."""
+    """Carga una sola vez los modelos ``.joblib``, datasets y la base SQLite al iniciar (sin reentrenar)."""
+    app.state.settings = get_settings()
+    app.state.storage = TravelStorage(app.state.settings.db_path)
     app.state.service = None
     app.state.load_error = None
     app.state.models_status = {"intent_classifier": False, "recommender": False, "hotel_ranker": False}
@@ -49,19 +62,21 @@ async def lifespan(app: FastAPI):
         ranker = HotelRanker.load()
         app.state.models_status["hotel_ranker"] = True
         app.state.service = ChatService(nlp, recommender, ranker)
-        logger.info("Modelos cargados: %d destinos, %d hoteles", len(recommender.destinos), len(ranker.hoteles))
+        logger.info("Modelos cargados: %d destinos, %d hoteles. BD: %s", len(recommender.destinos),
+                    len(ranker.hoteles), app.state.settings.db_path)
     except FileNotFoundError as exc:
         app.state.load_error = f"Faltan artefactos: {exc.filename}. Ejecuta 'python -m src.ml_core.train_models'."
         logger.error(app.state.load_error)
     yield
+    app.state.storage.close()
 
 
-app = FastAPI(title="ViajaIA API", version="1.0.0", lifespan=lifespan,
+app = FastAPI(title="ViajaIA API", version="2.0.0", lifespan=lifespan,
               description="Asistente inteligente de turismo multimodal 100% Colombia (COP).")
 # 5173 es el puerto oficial de Vite; el regex acepta otros puertos locales si 5173 está ocupado.
-app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_credentials=False,
+app.add_middleware(CORSMiddleware, allow_origins=SETTINGS.allowed_origins, allow_credentials=False,
                    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
-                   allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-User-Id"])
 
 
 # ------------------------------- Errores -------------------------------
@@ -87,14 +102,6 @@ async def unhandled_error_handler(_: Request, exc: Exception) -> JSONResponse:
                                                             "Intenta de nuevo en unos segundos."})
 
 
-def get_service(request: Request) -> ChatService:
-    """Devuelve el servicio cargado o lanza 503 si los modelos no están disponibles."""
-    service = request.app.state.service
-    if service is None:
-        raise HTTPException(status_code=503, detail=request.app.state.load_error or "Modelos no disponibles.")
-    return service
-
-
 # ------------------------------- Endpoints -------------------------------
 @app.get("/api/health", response_model=HealthResponse)
 async def health(request: Request) -> HealthResponse:
@@ -105,40 +112,5 @@ async def health(request: Request) -> HealthResponse:
                           datasets=datasets, detail=request.app.state.load_error)
 
 
-@app.post("/api/chat", response_model=ChatResponse)
-def chat(payload: ChatRequest, request: Request) -> ChatResponse:
-    """Procesa un turno del chat.
-
-    Recibe el mensaje (texto o voz transcrita) y el contexto acumulado de la
-    sesión; ejecuta clasificación de intención + NER y, según la intención,
-    el recomendador híbrido o el ranker de hoteles. Devuelve la respuesta,
-    las tarjetas (todas dentro del presupuesto, RN-01) y el contexto actualizado.
-    """
-    service = get_service(request)
-    result = service.handle(payload.message, payload.context.model_dump())
-    return ChatResponse(**result)
-
-
-@app.get("/api/destinos", response_model=list[DestinoSummary])
-def list_destinos(request: Request,
-                  region: str | None = Query(None, max_length=40),
-                  departamento: str | None = Query(None, max_length=60),
-                  max_costo_diario: int | None = Query(None, ge=50_000, le=5_000_000),
-                  q: str | None = Query(None, max_length=60),
-                  limit: int = Query(100, ge=1, le=100)) -> list[DestinoSummary]:
-    """Catálogo de destinos con filtros opcionales por región, departamento, costo y texto."""
-    df = get_service(request).destinos
-    if region:
-        df = df[df["region"].map(normalize_text) == normalize_text(region)]
-    if departamento:
-        df = df[df["departamento"].map(normalize_text) == normalize_text(departamento)]
-    if max_costo_diario:
-        df = df[df["costo_diario_cop"] <= max_costo_diario]
-    if q:
-        needle = normalize_text(q)
-        df = df[(df["nombre"] + " " + df["estilo_tags"] + " " + df["descripcion"]).map(normalize_text).str.contains(needle, regex=False)]
-    return [DestinoSummary(id=int(r.id), nombre=r.nombre, departamento=r.departamento, region=r.region,
-                           costo_diario_cop=int(r.costo_diario_cop), clima=r.clima,
-                           estilo_tags=split_pipe(r.estilo_tags), imagen_url=r.imagen_url,
-                           mejor_temporada=r.mejor_temporada)
-            for r in df.head(limit).itertuples()]
+for module in (chat, catalog, reservations, users):
+    app.include_router(module.router)

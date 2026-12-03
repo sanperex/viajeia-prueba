@@ -12,9 +12,9 @@
 - `src/ml_core/nlp_engine.py` intención (TF-IDF + LogReg) + NER (gazetteer + regex) + aclaraciones.
 - `src/ml_core/recommender.py` TF-IDF + coseno + K-Means (k por silhouette) + filtro RN-01.
 - `src/ml_core/hotel_ranker.py` sentimiento (modelo 70% + léxico 30%) + pesos 30/30/25/15.
-- `src/backend/services/chat_service.py` orquesta por intención A/B/C.
-- `src/frontend/src/App.jsx` chat, historial en LocalStorage, voz y manos libres.
+- `src/backend/services/chat_service.py` orquesta por intención A/B/C + modos; `routers/` (chat, catalog, reservations, users); `storage.py` SQLite; `seed.py` datos demo (`python -m src.backend.seed`). Decisión: `.claude/decisiones/003-sqlite-y-outbox.md`.
+- `src/frontend/src/App.jsx` chat + vistas; `store/TravelStore.jsx` reservas/favoritos/perfil; componentes en `components/{layout,chat,cards,booking,notifications,profile,ui}`. Guía: `.claude/docs/frontend-reservas.md`.
 
-**Estado (2026-12-02):** funcional. 99 pruebas pasan. Saludos y destinos fuera de Colombia se responden aparte. Falta probar el dictado con micrófono real (T05) y la entrega final (T09).
+**Estado (2026-12-03):** funcional. 116 pruebas pasan. Backend completo con SQLite (reservas, agenda, chats, favoritos, perfil, notificaciones). Frontend blanco + pastel conectado con cola offline. Falta probar el dictado con micrófono real (T05) y la entrega final (T09).
 
 Docs rectores: `docs/`. Bitácora: `.claude/registro/BITACORA.md`. Decisiones: `.claude/decisiones/`.

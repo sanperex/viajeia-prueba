@@ -9,43 +9,44 @@
     height: 100%;
   }
   body {
-    @apply bg-arena-50 font-sans text-tinta-900 antialiased dark:bg-tinta-900 dark:text-selva-50;
-    background-image:
-      radial-gradient(1200px 600px at 10% -10%, rgba(15, 181, 131, 0.14), transparent 60%),
-      radial-gradient(900px 500px at 110% 10%, rgba(6, 174, 212, 0.14), transparent 60%),
-      radial-gradient(800px 500px at 50% 120%, rgba(223, 175, 95, 0.16), transparent 60%);
-    background-attachment: fixed;
-  }
-  .dark body {
-    background-image:
-      radial-gradient(1200px 600px at 10% -10%, rgba(15, 181, 131, 0.16), transparent 60%),
-      radial-gradient(900px 500px at 110% 10%, rgba(6, 174, 212, 0.12), transparent 60%),
-      radial-gradient(800px 500px at 50% 120%, rgba(223, 175, 95, 0.08), transparent 60%);
+    @apply bg-white font-sans text-pizarra-800 antialiased;
   }
   :focus-visible {
-    @apply outline-none ring-2 ring-selva-500/70 ring-offset-2 ring-offset-transparent;
+    @apply outline-none ring-2 ring-cielo-400 ring-offset-2 ring-offset-white;
   }
 }
 
 @layer components {
-  .glass {
-    @apply border border-white/60 bg-white/70 shadow-glass backdrop-blur-xl dark:border-white/10 dark:bg-tinta-800/70;
+  .surface {
+    @apply rounded-2xl border border-pizarra-100 bg-white shadow-soft;
   }
-  .glass-strong {
-    @apply border border-white/70 bg-white/85 shadow-glass backdrop-blur-2xl dark:border-white/10 dark:bg-tinta-800/85;
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-cielo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:bg-cielo-700 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-pizarra-200 bg-white px-4 py-2.5 text-sm font-semibold text-pizarra-700 transition hover:bg-pizarra-50;
+  }
+  .btn-confirmed {
+    @apply inline-flex cursor-default items-center justify-center gap-2 rounded-xl bg-menta-100 px-4 py-2.5 text-sm font-semibold text-menta-800 ring-1 ring-menta-200;
   }
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-selva-200/80 bg-white/70 px-3.5 py-2 text-sm font-medium text-selva-800 shadow-sm transition hover:-translate-y-0.5 hover:border-selva-400 hover:bg-selva-50 hover:shadow-md active:translate-y-0 dark:border-selva-700/60 dark:bg-tinta-800/70 dark:text-selva-100 dark:hover:bg-selva-900/60;
+    @apply inline-flex items-center gap-1.5 rounded-full border border-cielo-100 bg-cielo-50 px-3.5 py-2 text-sm font-medium text-cielo-800 transition hover:border-cielo-300 hover:bg-cielo-100;
   }
   .tag {
-    @apply rounded-full bg-selva-50 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-selva-700 ring-1 ring-selva-200/70 dark:bg-selva-900/50 dark:text-selva-200 dark:ring-selva-700/50;
+    @apply rounded-full bg-menta-50 px-2.5 py-1 text-xs font-medium text-menta-800 first-letter:uppercase ring-1 ring-menta-100;
+  }
+  .field {
+    @apply w-full rounded-xl border border-pizarra-200 bg-white px-3 py-2.5 text-sm text-pizarra-800 placeholder:text-pizarra-400 focus:border-cielo-400 focus:outline-none focus:ring-4 focus:ring-cielo-100;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-semibold text-pizarra-600;
   }
   .skeleton {
     @apply animate-shimmer rounded-xl bg-[length:800px_100%];
-    background-image: linear-gradient(90deg, rgba(15, 181, 131, 0.06) 0%, rgba(15, 181, 131, 0.16) 50%, rgba(15, 181, 131, 0.06) 100%);
+    background-image: linear-gradient(90deg, #f0f7ff 0%, #e1efff 50%, #f0f7ff 100%);
   }
   .icon-btn {
-    @apply inline-flex h-10 w-10 items-center justify-center rounded-xl text-selva-800 transition hover:bg-selva-100 dark:text-selva-100 dark:hover:bg-selva-900/60;
+    @apply inline-flex h-10 w-10 items-center justify-center rounded-xl text-pizarra-600 transition hover:bg-cielo-50 hover:text-cielo-700;
   }
 }
 
@@ -55,7 +56,7 @@
   height: 8px;
 }
 .scroll-soft::-webkit-scrollbar-thumb {
-  background: rgba(8, 93, 72, 0.25);
+  background: rgba(100, 116, 139, 0.25);
   border-radius: 999px;
 }
 .scroll-soft::-webkit-scrollbar-track {

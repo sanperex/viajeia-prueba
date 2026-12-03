@@ -132,7 +132,7 @@ Se agrupan los documentos SDD dentro de `docs/` para mantener limpia la raíz de
 | Catálogo y reseñas de hoteles | CSV (`str`, `float`, `int`) | Datasets abiertos (TripAdvisor/Booking) | `hotel_ranker.py` (`data/processed/hoteles_colombia.csv`) |
 | Modelos entrenados serializados | Binario `.joblib` / `.pkl` | `notebooks/entrenamiento_modelos.ipynb` | Memoria de FastAPI al arrancar (`models/`) |
 
-- **Persistencia:** Archivos estructurados CSV en `data/processed/` para los datos turísticos, archivos binarios `.joblib`/`.pkl` en `models/` para los artefactos ML y `LocalStorage` en el navegador para el historial temporal de conversaciones.
+- **Persistencia:** Archivos estructurados CSV en `data/processed/` para los datos turísticos, archivos binarios `.joblib`/`.pkl` en `models/` para los artefactos ML y SQLite (`data/app/viajaia.db`) para chats, reservas, agenda, favoritos y perfil; el navegador mantiene una copia en `LocalStorage` y reenvía los cambios pendientes al reconectar.
 - **Validaciones:** Esquemas Pydantic en FastAPI verifican que los montos de presupuesto sean numéricos positivos, la duración en días sea un entero válido y los campos de texto estén saneados antes de entrar al pipeline NLP.
 
 ## 9. Diseño de interfaz

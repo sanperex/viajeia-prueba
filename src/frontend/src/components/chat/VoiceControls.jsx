@@ -140,11 +140,11 @@ const VoiceControls = forwardRef(function VoiceControls(
   return (
     <div className="flex items-center gap-1.5">
       {isListening && (
-        <div className="hidden h-9 items-center gap-[3px] rounded-full bg-selva-50 px-3 sm:flex dark:bg-selva-950/70" aria-hidden="true">
+        <div className="hidden h-9 items-center gap-[3px] rounded-full bg-cielo-50 px-3 sm:flex" aria-hidden="true">
           {levels.map((level, i) => (
             <span
               key={i}
-              className="w-[3px] rounded-full bg-gradient-to-t from-selva-600 to-caribe-400 transition-[height] duration-75"
+              className="w-[3px] rounded-full bg-gradient-to-t from-cielo-500 to-menta-400 transition-[height] duration-75"
               style={{ height: `${Math.round(6 + level * 24)}px` }}
             />
           ))}
@@ -153,7 +153,7 @@ const VoiceControls = forwardRef(function VoiceControls(
       <button
         type="button"
         onClick={onToggleHandsFree}
-        className={`icon-btn ${handsFree ? "bg-arena-100 text-arena-800 dark:bg-arena-900/40 dark:text-arena-200" : ""}`}
+        className={`icon-btn ${handsFree ? "bg-durazno-100 text-durazno-800" : ""}`}
         aria-pressed={handsFree}
         aria-label={handsFree ? "Desactivar modo manos libres" : "Activar modo manos libres (respuestas por voz)"}
         title={handsFree ? "Manos libres activo" : "Modo manos libres"}
@@ -165,7 +165,7 @@ const VoiceControls = forwardRef(function VoiceControls(
         onClick={isListening ? stopListening : startListening}
         disabled={disabled}
         className={`relative inline-flex h-11 w-11 items-center justify-center rounded-2xl text-white shadow-lg transition disabled:opacity-50 ${
-          isListening ? "bg-rose-500 hover:bg-rose-600" : "bg-gradient-to-br from-caribe-600 to-selva-700 hover:brightness-110"
+          isListening ? "bg-rose-500 hover:bg-rose-600" : "bg-menta-600 hover:bg-menta-700"
         }`}
         aria-label={isListening ? "Detener dictado" : "Dictar por voz"}
         title={isListening ? "Detener" : "Hablar (es-CO)"}
