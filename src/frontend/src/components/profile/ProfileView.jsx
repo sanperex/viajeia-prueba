@@ -12,9 +12,9 @@ const CLIMATES = [["", "Me da igual"], ["cálido", "Cálido"], ["templado", "Tem
 const COMPANIONS = [["", "Sin definir"], ["solo", "Solo/a"], ["pareja", "En pareja"], ["familia", "En familia"], ["amigos", "Con amigos"]];
 const BUDGETS = [500000, 1000000, 2000000, 4000000];
 
-function Section({ title, icon: Icon, children, aside }) {
+function Section({ title, icon: Icon, children, aside, id }) {
   return (
-    <section className="surface p-6">
+    <section id={id} className="surface scroll-mt-4 p-6">
       <div className="mb-5 flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-pizarra-800">
           <Icon className="h-5 w-5 text-cielo-500" /> {title}
@@ -254,7 +254,7 @@ function Preferences() {
       </div>
       <p className="flex items-start gap-2 rounded-xl bg-menta-50 p-3 text-sm text-menta-900">
         <Sparkles className="mt-0.5 h-4 w-4 flex-none" />
-        Se guardan solas. La IA las usa al empezar cada chat nuevo; lo que digas en el chat tiene prioridad.
+        Se guardan solas en tu perfil. La IA las usa en todos tus chats; lo que digas en la conversación tiene prioridad.
       </p>
     </div>
   );
@@ -344,7 +344,7 @@ export default function ProfileView({ chats, onShowSummary, onAsk, onResumeChat 
         )}
       </Section>
 
-      <Section title="Preferencias de viaje" icon={Sparkles}>
+      <Section id="preferencias" title="Preferencias de viaje" icon={Sparkles}>
         <Preferences />
       </Section>
     </div>

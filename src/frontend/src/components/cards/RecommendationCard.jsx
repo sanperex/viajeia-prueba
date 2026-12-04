@@ -79,6 +79,15 @@ export default function RecommendationCard({ card, index = 0, onOpen }) {
     >
       <div className="relative aspect-video overflow-hidden bg-cielo-50">
         <CardImage card={card} className="h-full w-full transition duration-500 group-hover:scale-[1.03]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-pizarra-900/50 to-transparent" />
+        {Number.isFinite(card.ml_score) && card.ml_score > 0 && (
+          <span
+            className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-cielo-700 shadow-sm"
+            title="Qué tanto encaja con lo que buscas, según el modelo"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-menta-500" aria-hidden="true" /> {Math.round(card.ml_score)}% para ti
+          </span>
+        )}
         <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-pizarra-700 shadow-sm backdrop-blur">
           {isHotel ? "Hotel" : "Destino"}
         </span>

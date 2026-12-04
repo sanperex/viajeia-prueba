@@ -35,7 +35,7 @@ export const QUICK_MODES = [
 /** Chips encima del input: rellenan un ejemplo para que el usuario lo ajuste. */
 export default function QuickModes({ onPick, disabled }) {
   return (
-    <div className="scroll-soft -mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1" role="toolbar" aria-label="Modos de conversación">
+    <div className="no-scrollbar -mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1" role="toolbar" aria-label="Modos de conversación">
       {QUICK_MODES.map(({ icon: Icon, label, text, hint }) => (
         <button key={label} type="button" className="chip flex-none py-1.5 text-xs" onClick={() => onPick(text)} disabled={disabled} title={hint}>
           <Icon className="h-3.5 w-3.5" /> {label}

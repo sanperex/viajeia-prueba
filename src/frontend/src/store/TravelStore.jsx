@@ -77,6 +77,14 @@ export function contextFromProfile(profile) {
   return ctx;
 }
 
+/** Contexto que se envía al chat: lo dicho en la conversación manda; el perfil completa lo que falte. */
+export function chatContextWithProfile(profile, chatContext) {
+  const known = Object.fromEntries(
+    Object.entries(chatContext || {}).filter(([, v]) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0))
+  );
+  return { ...contextFromProfile(profile), ...known };
+}
+
 // ---------------- Cola de operaciones pendientes ----------------
 const OPS = {
   createReservation: (r) => api.createReserva({ id: r.id, hotel_id: r.hotel_id, noches: r.hotel.nights || 2, chat_id: r.chat_id, created_at: r.created_at }),
@@ -155,7 +163,8 @@ export function TravelStoreProvider({ children }) {
       const state = await api.fetchSyncState();
       setReservations(state.perfil.viajes.map(normalizeReservation));
       setFavorites(state.perfil.favoritos.map(normalizeFavorite));
-      setProfile({ nombre: state.perfil.nombre, preferencias: state.perfil.preferencias });
+      // Si hay un cambio de perfil esperando a enviarse, gana el del navegador (no se pisa con el del servidor).
+      if (!profileTimer.current) setProfile({ nombre: state.perfil.nombre, preferencias: state.perfil.preferencias });
       setChats((local) => {
         const server = state.chats.map(fromServerChat);
         const ids = new Set(server.map((c) => c.id));
@@ -270,7 +279,13 @@ export function TravelStoreProvider({ children }) {
       clearTimeout(profileTimer.current);
       const budget = next.preferencias.presupuesto_cop;
       const valid = budget === null || (budget >= 50000 && budget <= 100000000);
-      if (valid) profileTimer.current = setTimeout(() => run("profile", next), 600);
+      profileTimer.current = null;
+      if (valid) {
+        profileTimer.current = setTimeout(() => {
+          profileTimer.current = null;
+          run("profile", next);
+        }, 600);
+      }
     },
     [profile, run, setProfile]
   );

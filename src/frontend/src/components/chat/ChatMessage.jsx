@@ -1,4 +1,5 @@
-import { AlertTriangle, BedDouble, Compass, MapPinned, RefreshCw, Volume2 } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, BedDouble, Check, Compass, Copy, MapPinned, RefreshCw, Sparkles, Volume2 } from "lucide-react";
 import RecommendationCard from "../cards/RecommendationCard";
 import { speakText } from "./VoiceControls";
 
@@ -12,15 +13,19 @@ const MODE_LABELS = {
 export function ThinkingIndicator() {
   return (
     <div className="flex gap-3 animate-fade-up" role="status" aria-live="polite">
-      <div className="flex h-9 w-9 flex-none items-center justify-center rounded-2xl bg-cielo-100">
+      <div className="hidden h-9 w-9 flex-none items-center justify-center rounded-2xl bg-cielo-100 sm:flex">
         <Compass className="h-4 w-4 animate-spin text-cielo-600 [animation-duration:2.5s]" />
       </div>
       <div className="w-full max-w-4xl space-y-4">
         <div className="inline-flex items-center gap-2 rounded-2xl rounded-tl-md border border-pizarra-100 bg-white px-4 py-3 text-sm text-pizarra-600 shadow-soft">
-          Buscando entre 100 destinos y 201 hoteles
+          Buscando destinos y hoteles para ti
           <span className="flex gap-1">
             {[0, 1, 2].map((i) => (
-              <span key={i} className="h-1.5 w-1.5 rounded-full bg-cielo-400 animate-bounce-dot" style={{ animationDelay: `${i * 0.15}s` }} />
+              <span
+                key={i}
+                className="h-1.5 w-1.5 rounded-full bg-cielo-400 animate-bounce-dot"
+                style={{ animationDelay: `${i * 0.15}s` }}
+              />
             ))}
           </span>
         </div>
@@ -38,6 +43,67 @@ export function ThinkingIndicator() {
         </div>
       </div>
     </div>
+  );
+}
+
+const MONEY = /(\$\s?\d{1,3}(?:\.\d{3})*(?:\s?COP)?)/g;
+
+/** Resalta los montos en pesos para que se lean de un vistazo. */
+function withMoney(text) {
+  return text.split(MONEY).map((part, i) =>
+    i % 2 ? (
+      <strong key={i} className="font-semibold text-pizarra-900">
+        {part}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** Texto del asistente: párrafo principal + "Imperdibles" como lista de chips. */
+function RichReply({ text }) {
+  const match = text.match(/Imperdibles: (.+?)\.(?= |$)/);
+  if (!match) return <p className="whitespace-pre-wrap">{withMoney(text)}</p>;
+  const [before, after] = [text.slice(0, match.index).trim(), text.slice(match.index + match[0].length).trim()];
+  const items = match[1].split(", ");
+  return (
+    <div className="space-y-3">
+      <p className="whitespace-pre-wrap">{withMoney(before)}</p>
+      <div>
+        <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-pizarra-500">
+          <Sparkles className="h-3.5 w-3.5 text-durazno-500" /> Imperdibles
+        </p>
+        <ul className="grid gap-1.5 sm:grid-cols-2">
+          {items.map((item) => (
+            <li key={item} className="flex items-start gap-2 rounded-xl bg-cielo-50/70 px-3 py-2 text-[13px] text-pizarra-700">
+              <span className="mt-1.5 h-1.5 w-1.5 flex-none rounded-full bg-cielo-500" aria-hidden="true" />
+              {item}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {after && <p className="whitespace-pre-wrap">{withMoney(after)}</p>}
+    </div>
+  );
+}
+
+function CopyButton({ text }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 hover:bg-cielo-50 hover:text-cielo-700"
+      aria-label="Copiar respuesta"
+    >
+      {copied ? <Check className="h-3 w-3 text-menta-600" /> : <Copy className="h-3 w-3" />} {copied ? "Copiado" : "Copiar"}
+    </button>
   );
 }
 
@@ -74,7 +140,7 @@ export default function ChatMessage({ message, onSuggestion, onRetry, onOpenCard
   const hotels = cards.filter((c) => c.type === "hotel");
   return (
     <div className="flex gap-3 animate-fade-up">
-      <div className={`flex h-9 w-9 flex-none items-center justify-center rounded-2xl ${isError ? "bg-rose-100" : "bg-cielo-100"}`}>
+      <div className={`hidden h-9 w-9 flex-none items-center justify-center rounded-2xl sm:flex ${isError ? "bg-rose-100" : "bg-cielo-100"}`}>
         {isError ? <AlertTriangle className="h-4 w-4 text-rose-600" /> : <Compass className="h-4 w-4 text-cielo-600" />}
       </div>
       <div className="min-w-0 flex-1 space-y-5">
@@ -83,17 +149,19 @@ export default function ChatMessage({ message, onSuggestion, onRetry, onOpenCard
             isError ? "border border-rose-200 bg-rose-50 text-rose-900" : "border border-pizarra-100 bg-white text-pizarra-800 shadow-soft"
           }`}
         >
-          <p className="whitespace-pre-wrap">{message.text}</p>
+          {isError ? <p className="whitespace-pre-wrap">{message.text}</p> : <RichReply text={message.text} />}
           {message.meta && (
             <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-pizarra-100 pt-2 text-[11px] text-pizarra-400">
               <span className="rounded-full bg-cielo-50 px-2 py-0.5 font-semibold text-cielo-700">
                 {MODE_LABELS[message.meta.mode] || message.meta.intentLabel}
               </span>
               <span>Confianza {Math.round(message.meta.confidence * 100)}%</span>
+              <span className="ml-auto" />
+              <CopyButton text={message.text} />
               <button
                 type="button"
                 onClick={() => speakText(message.text)}
-                className="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 hover:bg-cielo-50 hover:text-cielo-700"
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 hover:bg-cielo-50 hover:text-cielo-700"
                 aria-label="Escuchar respuesta"
               >
                 <Volume2 className="h-3 w-3" /> Escuchar
@@ -101,13 +169,22 @@ export default function ChatMessage({ message, onSuggestion, onRetry, onOpenCard
             </div>
           )}
           {isError && onRetry && (
-            <button type="button" onClick={onRetry} className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-600">
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-600"
+            >
               <RefreshCw className="h-3.5 w-3.5" /> Reintentar
             </button>
           )}
         </div>
 
-        <CardGroup title="Destinos recomendados" icon={MapPinned} cards={destinations} onOpenCard={onOpenCard} />
+        <CardGroup
+          title={destinations.length === 1 ? "Destino" : "Destinos recomendados"}
+          icon={MapPinned}
+          cards={destinations}
+          onOpenCard={onOpenCard}
+        />
         <CardGroup title="Hoteles para reservar" icon={BedDouble} cards={hotels} onOpenCard={onOpenCard} />
 
         {isLast && message.suggestions?.length > 0 && (

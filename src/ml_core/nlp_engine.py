@@ -14,6 +14,7 @@ Contiene:
 
 from __future__ import annotations
 
+import difflib
 import random
 import re
 from dataclasses import dataclass, field
@@ -99,7 +100,7 @@ MANUAL_DESTINATION_ALIASES: dict[str, str] = {
     "tayrona": "Parque Nacional Natural Tayrona", "cocora": "Salento y Valle de Cocora",
     "valle de cocora": "Salento y Valle de Cocora", "salento": "Salento y Valle de Cocora",
     "baru": "Playa Blanca, Barú", "playa blanca": "Playa Blanca, Barú", "rosario": "Islas del Rosario",
-    "san andres": "San Andrés", "medallo": "Medellín", "bogota": "Bogotá", "la nevera": "Bogotá",
+    "san andres": "San Andrés", "medallo": "Medellín", "medeyin": "Medellín", "medelin": "Medellín", "bogota": "Bogotá", "la nevera": "Bogotá",
     "ciudad perdida": "Ciudad Perdida (Teyuna)", "teyuna": "Ciudad Perdida (Teyuna)",
     "cano cristales": "Caño Cristales (La Macarena)", "la macarena": "Caño Cristales (La Macarena)",
     "tatacoa": "Desierto de la Tatacoa", "parque del cafe": "Armenia y Parque del Café", "armenia": "Armenia y Parque del Café",
@@ -115,10 +116,20 @@ MANUAL_DESTINATION_ALIASES: dict[str, str] = {
     "covenas": "Tolú y Coveñas", "tolu": "Tolú y Coveñas", "santa rosa de cabal": "Termales de Santa Rosa de Cabal",
     "mompos": "Mompox", "palenque": "San Basilio de Palenque", "calima": "Lago Calima", "guaviare": "San José del Guaviare",
     "lago calima": "Lago Calima", "isla de providencia": "Providencia", "santa fe": "Santa Fe de Antioquia",
+    "napoles": "Hacienda Nápoles (Puerto Triunfo)", "arvi": "Santa Elena y Parque Arví", "los santos": "Mesa de los Santos",
+    "playa de belen": "La Playa de Belén", "malaga": "Bahía Málaga", "cocorna": "Cocorná", "san martin": "San Martín de los Llanos",
 }
 # Alias ambiguos con palabras comunes: solo cuentan tras una preposición de viaje.
 AMBIGUOUS_ALIASES = {"jardin", "honda", "pasto", "providencia", "silvia", "la vega", "iza", "santa fe", "florencia"}
 TRAVEL_PREFIX = r"(?:a|al|en|para|de|conocer|visitar|hacia|por)\s+"
+# Palabras frecuentes que nunca deben corregirse a un destino por similitud.
+FUZZY_STOPWORDS = {
+    "quiero", "quisiera", "tengo", "hoteles", "hotel", "viajar", "viaje", "conocer", "visitar", "para", "donde",
+    "cuanto", "cuantos", "necesito", "millones", "millon", "noches", "semana", "playa", "montana", "naturaleza",
+    "cultura", "aventura", "descanso", "familia", "pareja", "amigos", "recomiendas", "recomienda", "hacer",
+    "presupuesto", "pesos", "barato", "economico", "dias", "ciudad", "pueblo", "lugar", "lugares", "destino",
+    "destinos", "colombia", "clima", "frio", "calido", "gracias", "hola", "buenas", "porque", "mejor", "mejores",
+}
 
 
 @dataclass
@@ -259,6 +270,9 @@ class EntityExtractor:
                 result["destino"] = self.destination_aliases[alias]
                 result["departamento"] = self.destination_to_department[result["destino"]]
                 break
+        if result["destino"] is None and (fuzzy := self._fuzzy_destination(t)):
+            result["destino"] = fuzzy
+            result["departamento"] = self.destination_to_department[fuzzy]
         if result["departamento"] is None:
             for alias in sorted(self.department_aliases, key=len, reverse=True):
                 if re.search(r"\b" + re.escape(alias) + r"\b", t):
@@ -270,6 +284,32 @@ class EntityExtractor:
                 result["departamentos_zona"] = zone["departamentos"]
                 break
         return result
+
+    def _fuzzy_destination(self, normalized_text: str) -> str | None:
+        """Corrige errores de tipeo o de dictado por voz ("medeyin", "cartajena", "barichra").
+
+        Compara grupos de 1 a 3 palabras del mensaje con los alias del catálogo y acepta
+        el más parecido si la similitud es alta (difflib >= 0.84). Se ignoran palabras
+        cortas y palabras comunes para no inventar destinos.
+        """
+        words = [w for w in re.findall(r"[a-zñ]+", normalized_text)]
+        if not words:
+            return None
+        candidates = [a for a in self.destination_aliases if len(a) >= 5 and a not in AMBIGUOUS_ALIASES]
+        best, best_score = None, 0.0
+        for size in (3, 2, 1):
+            for i in range(len(words) - size + 1):
+                chunk_words = words[i:i + size]
+                if any(w in FUZZY_STOPWORDS for w in (chunk_words[0], chunk_words[-1])):
+                    continue
+                chunk = " ".join(chunk_words)
+                if len(chunk) < 5:
+                    continue
+                for alias in difflib.get_close_matches(chunk, candidates, n=1, cutoff=0.84):
+                    score = difflib.SequenceMatcher(None, chunk, alias).ratio()
+                    if score > best_score:
+                        best, best_score = self.destination_aliases[alias], score
+        return best
 
     def strip_locations(self, text: str) -> str:
         """Quita del texto los nombres de destinos, departamentos y zonas.
@@ -554,6 +594,10 @@ class NLPEngine:
         if previous and (is_followup or (self._only_answers(message, entities) and previous in INTENT_DESCRIPTIONS)):
             intent = previous
         merged = self.merge_context(context, entities)
+        # Si el mensaje nombra un destino concreto ("Medellín", "quiero ir a Medellín con 2 millones"),
+        # el usuario ya eligió: se responde sobre ese destino en vez de recomendar otros del país.
+        if intent == "INTENCION_A" and entities.destino:
+            intent = "INTENCION_B"
         # Sin destino concreto no hay búsqueda específica posible: se trata como exploración.
         if intent == "INTENCION_B" and not merged.get("destino"):
             intent = "INTENCION_A"

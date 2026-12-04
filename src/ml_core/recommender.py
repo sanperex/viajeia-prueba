@@ -249,14 +249,18 @@ class HybridRecommender:
             })
         return {"items": items, "geo_fallback": geo_fallback, "min_budget_needed": None}
 
-    def similar_to(self, destino: str, context: dict[str, Any], top_k: int = 3) -> dict[str, Any]:
-        """Destinos parecidos a uno dado (coseno entre documentos) dentro del presupuesto."""
+    def similar_to(self, destino: str, context: dict[str, Any], top_k: int = 3, nearby: bool = False) -> dict[str, Any]:
+        """Destinos parecidos a uno dado (coseno entre documentos) dentro del presupuesto.
+
+        Con ``nearby`` se buscan solo en el mismo departamento (planes cercanos para combinar).
+        """
         idx = self.destinos.index[self.destinos["nombre"] == destino]
         if len(idx) == 0:
             return self.recommend(context, top_k=top_k)
         doc = self.destinos.iloc[idx[0]]
         message = " ".join(split_pipe(doc["estilo_tags"])) + f" clima {doc['clima']}"
-        ctx = {**context, "destino": None, "departamento": None, "region": None, "departamentos_zona": None}
+        ctx = {**context, "destino": None, "departamento": doc["departamento"] if nearby else None,
+               "region": None, "departamentos_zona": None}
         return self.recommend(ctx, message=message, top_k=top_k, exclude=[destino])
 
     @staticmethod

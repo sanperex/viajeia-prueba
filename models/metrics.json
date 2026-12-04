@@ -1,5 +1,5 @@
 {
-  "entrenado_en": "2026-12-01T14:10:38+00:00",
+  "entrenado_en": "2026-12-04T00:59:51+00:00",
   "intenciones": {
     "corpus_size": 4200,
     "holdout_accuracy": 1.0,
@@ -42,28 +42,28 @@
     }
   },
   "recomendador": {
-    "n_destinos": 100,
+    "n_destinos": 118,
     "n_clusters": 8,
-    "silhouette": 0.203,
+    "silhouette": 0.2029,
     "silhouette_por_k": {
-      "4": 0.1668,
-      "5": 0.18,
-      "6": 0.1799,
-      "7": 0.1888,
-      "8": 0.203,
-      "9": 0.1991
+      "4": 0.1705,
+      "5": 0.1874,
+      "6": 0.1912,
+      "7": 0.1913,
+      "8": 0.2029,
+      "9": 0.1951
     },
-    "inertia": 185.07,
-    "vocabulario_tfidf": 3297,
+    "inertia": 218.24,
+    "vocabulario_tfidf": 3837,
     "clusters": {
-      "Naturaleza y cultura · templado · económico": 15,
-      "Naturaleza y playa · cálido · premium": 14,
-      "Cultura y historia · frío · económico": 19,
-      "Naturaleza y aventura · cálido · económico": 13,
-      "Familia y descanso · cálido · medio": 8,
-      "Naturaleza y aventura · templado · premium": 7,
-      "Aventura y naturaleza · cálido · medio": 13,
-      "Cultura y gastronomía · cálido · medio": 11
+      "Naturaleza y aventura · cálido · premium": 20,
+      "Cultura y frío · frío · económico": 14,
+      "Naturaleza y aventura · cálido · económico": 16,
+      "Naturaleza y cultura · templado · económico": 17,
+      "Naturaleza y playa · cálido · premium": 12,
+      "Cultura y gastronomía · cálido · medio": 16,
+      "Cultura y naturaleza · templado · medio": 13,
+      "Familia y descanso · cálido · medio": 10
     }
   },
   "sentimiento": {
@@ -72,8 +72,8 @@
     "handwritten_accuracy": 0.9
   },
   "ranking_hoteles": {
-    "n_hoteles": 201,
-    "sentimiento_medio": 0.622,
-    "corr_sentimiento_vs_puntajes": 0.5806
+    "n_hoteles": 314,
+    "sentimiento_medio": 0.6098,
+    "corr_sentimiento_vs_puntajes": 0.6327
   }
 }

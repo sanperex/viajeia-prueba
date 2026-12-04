@@ -19,12 +19,12 @@ function ContextPills({ context }) {
     ctx.destino || ctx.region || ctx.departamento,
     ...(ctx.estilos || []).slice(0, 2),
     ctx.acompanantes,
-  ].filter(Boolean);
+  ].filter(Boolean).slice(0, 5);
   if (!pills.length) return null;
   return (
-    <div className="hidden min-w-0 gap-1.5 overflow-hidden md:flex" aria-label="Lo que entendí de tu viaje">
+    <div className="hidden flex-none gap-1.5 xl:flex" aria-label="Lo que entendí de tu viaje">
       {pills.map((p) => (
-        <span key={p} className="truncate rounded-full bg-durazno-50 px-2.5 py-1 text-[11px] font-medium capitalize text-durazno-800 ring-1 ring-durazno-100">
+        <span key={p} className="whitespace-nowrap rounded-full bg-durazno-50 px-2.5 py-1 text-[11px] font-medium capitalize text-durazno-800 ring-1 ring-durazno-100">
           {p}
         </span>
       ))}

@@ -45,6 +45,8 @@ ASKS_COST = re.compile(r"\bcuant[oa]s?\b.*\b(presupuesto|dinero|plata|necesito|c
                        r"|\bque presupuesto\b")
 ASKS_WHERE = re.compile(r"\b(a donde|adonde|donde (ir|viajar|voy|me recomiendas)|que destinos?|recomiendas|recomiendame|"
                         r"recomienda|sugieres|sugiereme|opciones|ideas)\b")
+ASKS_ACTIVITIES = re.compile(r"\b(que hacer|que hago|que puedo hacer|planes?|actividades|sitios|lugares|tours?|"
+                             r"que visitar|que conocer|imperdibles?|no me puedo perder)\b")
 # Reparto aproximado del costo diario de un viaje en Colombia.
 BUDGET_SPLIT = (("Hospedaje", 0.40), ("Alimentación", 0.30), ("Transporte local", 0.15), ("Actividades", 0.15))
 DEFAULT_DAYS = 3
@@ -100,7 +102,7 @@ class ChatService:
         elif intent == "INTENCION_C":
             reply, cards, suggestions = self._handle_hotels(analysis, ctx, clean_message)
         elif intent == "INTENCION_B":
-            reply, cards, suggestions = self._handle_specific(analysis, ctx)
+            reply, cards, suggestions = self._handle_specific(analysis, ctx, message)
         else:
             reply, cards, suggestions = self._handle_exploration(analysis, ctx, clean_message)
 
@@ -316,28 +318,45 @@ class ChatService:
         return [self._hotel_card(item, probe) for item in result["items"]]
 
     # ------------------------------ Intención B ------------------------------
-    def _handle_specific(self, analysis: dict[str, Any], ctx: dict[str, Any]):
-        """Búsqueda específica: información del destino y verificación presupuestal."""
+    def _handle_specific(self, analysis: dict[str, Any], ctx: dict[str, Any], message: str = ""):
+        """Búsqueda específica: información del destino y verificación presupuestal.
+
+        Si el usuario pregunta qué hacer (planes, actividades, sitios) se listan hasta 8 imperdibles.
+        """
         row = self.destinos[self.destinos["nombre"] == ctx["destino"]].iloc[0]
         acts = row["actividades"].split("|")
+        how_many = 8 if ASKS_ACTIVITIES.search(_normalize(message)) else 4
         info = (f"{row['nombre']} ({row['departamento']}) tiene clima {row['clima']}. {row['descripcion']} "
-                f"Imperdibles: {', '.join(acts[:3])}. La mejor temporada es {row['mejor_temporada']}.")
+                f"Imperdibles: {', '.join(acts[:how_many])}. La mejor temporada es {row['mejor_temporada']}.")
         if analysis["needs_clarification"]:
-            text, _, suggestions = self._clarify(analysis, ctx, info + " Para armarte el plan con costos:")
-            return text, [], suggestions
+            # Aunque falten datos se muestra el destino pedido y sus mejores hoteles (precios de referencia).
+            days = int(ctx.get("dias") or DEFAULT_DAYS)
+            probe = {**ctx, "presupuesto_cop": OPEN_BUDGET, "dias": days}
+            scored = self.recommender.recommend(probe, message=" ".join(ctx.get("estilos") or []), top_k=1,
+                                                only=row["nombre"])["items"]
+            cards = [self._destination_card(i, probe, open_budget=True) for i in scored]
+            cards += self._hotel_cards(row["nombre"], OPEN_BUDGET, max(days - 1, 1), ctx, top_k=3)
+            text, _, _ = self._clarify(analysis, ctx, info + " Para armarte el plan con costos:")
+            return text, cards, [f"Tengo $1.000.000 para {days} días en {row['nombre']}",
+                                 f"¿Cuánto necesito para {days} días en {row['nombre']}?", f"Hoteles en {row['nombre']}"]
         days, budget = int(ctx["dias"]), int(ctx["presupuesto_cop"])
         total = int(row["costo_diario_cop"]) * days
-        similar = self.recommender.similar_to(row["nombre"], ctx, top_k=2)["items"]
+        fits = total <= budget
+        # Si le alcanza: planes cercanos del mismo departamento. Si no: destinos parecidos que sí le alcancen.
+        related = self.recommender.similar_to(row["nombre"], ctx, top_k=2, nearby=fits)
+        similar = [] if fits and related["geo_fallback"] else related["items"]
         cards = []
-        if total <= budget:  # RN-01
+        if fits:  # RN-01
             scored = self.recommender.recommend(ctx, message=" ".join(ctx.get("estilos") or []), top_k=1,
                                                 only=row["nombre"])["items"]
             cards += [self._destination_card(i, ctx) for i in scored]
             reply = (f"{info} Con {format_cop(budget)} COP te alcanza: {days} días cuestan cerca de {format_cop(total)} "
-                     f"por persona. Si quieres comparar, te dejo opciones parecidas.")
+                     f"por persona. Te dejo hoteles que encajan y planes cercanos para combinar.")
         else:
             reply = (f"{info} Ojo: {days} días allí cuestan cerca de {format_cop(total)} COP por persona y superan tu "
                      f"presupuesto de {format_cop(budget)}. Te muestro destinos parecidos que sí te alcanzan.")
+        cards += self._hotel_cards(row["nombre"], max(budget - int(total * (1 - BUDGET_SPLIT[0][1])), 0),
+                                   max(days - 1, 1), ctx, top_k=3)
         cards += [self._destination_card(i, ctx) for i in similar]
         return reply, cards, [f"Hoteles en {row['nombre']}", "Otro destino parecido", "Cambiar presupuesto"]
 

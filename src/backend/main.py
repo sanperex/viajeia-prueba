@@ -29,6 +29,7 @@ os.environ.setdefault("LOKY_MAX_CPU_COUNT", "4")
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from src.backend.config import get_settings
@@ -74,6 +75,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="ViajaIA API", version="2.0.0", lifespan=lifespan,
               description="Asistente inteligente de turismo multimodal 100% Colombia (COP).")
 # 5173 es el puerto oficial de Vite; el regex acepta otros puertos locales si 5173 está ocupado.
+app.add_middleware(GZipMiddleware, minimum_size=1000)  # las respuestas con tarjetas pesan; se comprimen
 app.add_middleware(CORSMiddleware, allow_origins=SETTINGS.allowed_origins, allow_credentials=False,
                    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
                    allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-User-Id"])

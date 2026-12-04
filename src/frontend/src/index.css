@@ -71,3 +71,11 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Fila deslizable sin barra visible (chips en móvil) */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

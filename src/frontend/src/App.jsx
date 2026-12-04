@@ -11,7 +11,7 @@ import DestinationDetailModal from "./components/booking/DestinationDetailModal"
 import TripSummaryModal from "./components/booking/TripSummaryModal";
 import ProfileView from "./components/profile/ProfileView";
 import usePersistentState from "./hooks/usePersistentState";
-import { NEW_CHAT_TITLE, contextFromProfile, createChat, useTravelStore } from "./store/TravelStore";
+import { NEW_CHAT_TITLE, chatContextWithProfile, createChat, useTravelStore } from "./store/TravelStore";
 import { BackendOfflineError, checkHealth, sendChatMessage } from "./services/travelApi";
 import { createId } from "./utils/format";
 
@@ -26,6 +26,7 @@ export default function App() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [backendStatus, setBackendStatus] = useState("checking");
+  const [stats, setStats] = useState(null); // { destinos, hoteles } del backend
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -41,6 +42,7 @@ export default function App() {
     try {
       const health = await checkHealth();
       setBackendStatus(health.status === "ok" ? "online" : "degraded");
+      if (health.datasets) setStats(health.datasets);
     } catch {
       setBackendStatus("offline");
     }
@@ -91,9 +93,8 @@ export default function App() {
           : [...chat.messages.filter((m) => m.role !== "error"), { id: createId(), role: "user", text }],
       }));
       setIsLoading(true);
-      // Las preferencias guardadas arrancan el contexto de cada chat nuevo.
-      const isFirstTurn = !activeChat.messages.some((m) => m.role === "assistant");
-      const context = isFirstTurn ? { ...contextFromProfile(profile), ...activeChat.context } : activeChat.context || {};
+      // Las preferencias de "Mis viajes" completan lo que el chat aún no sabe; lo dicho en el chat tiene prioridad.
+      const context = chatContextWithProfile(profile, activeChat.context);
       try {
         const response = await sendChatMessage(text, context, chatId);
         setBackendStatus("online");
@@ -152,9 +153,11 @@ export default function App() {
     setView("chat");
   };
 
-  const openTrips = () => {
+  const openTrips = (anchor) => {
     setView("trips");
     setSidebarOpen(false);
+    // Lleva directo a una sección de "Mis viajes" (por ejemplo, las preferencias).
+    if (typeof anchor === "string") setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 350);
   };
 
   const showSummary = (reservation, justScheduled = false) => setSummary({ reservation, justScheduled });
@@ -181,7 +184,7 @@ export default function App() {
       <main className="flex min-w-0 flex-1 flex-col">
         <Header
           title={view === "trips" ? "Mis viajes" : activeChat?.title || NEW_CHAT_TITLE}
-          context={view === "chat" ? activeChat?.context : null}
+          context={view === "chat" ? chatContextWithProfile(profile, activeChat?.context) : null}
           status={backendStatus}
           onRefresh={refreshHealth}
           onMenu={() => setSidebarOpen(true)}
@@ -211,7 +214,13 @@ export default function App() {
               onResumeChat={goToChat}
             />
           ) : messages.length === 0 ? (
-            <WelcomeScreen onPick={(text) => sendMessage(text)} name={profile.nombre} />
+            <WelcomeScreen
+              onPick={(text) => sendMessage(text)}
+              name={profile.nombre}
+              preferencias={profile.preferencias}
+              stats={stats}
+              onEditPreferences={() => openTrips("preferencias")}
+            />
           ) : (
             <div className="mx-auto max-w-6xl space-y-8 py-6">
               {messages.map((message, index) => (

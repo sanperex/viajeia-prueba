@@ -2,9 +2,9 @@
 
 Genera dos archivos en ``data/processed/``:
 
-* ``destinos_colombia.csv``: 100 destinos reales de Colombia con costo diario
+* ``destinos_colombia.csv``: 118 destinos reales de Colombia con costo diario
   estimado por persona en COP (alojamiento medio + comida + transporte local).
-* ``hoteles_colombia.csv``: 200 hoteles / eco-lodges con nombre de referencia
+* ``hoteles_colombia.csv``: más de 300 hoteles / eco-lodges con nombre de referencia
   real, precios por noche en COP, puntajes por aspecto y reseñas.
 
 IMPORTANTE (datos de demostración): los nombres de destinos y hoteles son
@@ -22,6 +22,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from src.ml_core.catalog_extra import EXTRA_ACTIVIDADES, EXTRA_HOTELES, NEW_DESTINOS
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 PROCESSED_DIR = ROOT_DIR / "data" / "processed"
@@ -249,13 +251,13 @@ DESTINOS: list[tuple] = [
     ("Capurganá", "Chocó", "Caribe", 260000, "cálido",
      "playa|naturaleza|buceo|descanso|aventura",
      "Pueblo sin carros en el Darién, entre selva y mar Caribe, con caminatas hasta piscinas naturales y la frontera con Panamá.",
-     "Caminata a Sapzurro|El Cielo, cascadas en la selva|Buceo en arrecifes|Playa Aguacate",
+     "Caminata a Sapzurro|El Cielo y sus cascadas en la selva|Buceo en arrecifes|Playa Aguacate",
      "diciembre a abril", "playa",
      [("Hotel Tacarcuna Lodge", "eco"), ("Bahía Lodge Capurganá", "eco")]),
     ("Sapzurro", "Chocó", "Caribe", 230000, "cálido",
      "playa|naturaleza|descanso",
      "Diminuta bahía en el límite con Panamá, rodeada de selva y con aguas cristalinas ideales para nadar con calma.",
-     "Cruzar a La Miel, Panamá|Mirador de la frontera|Snorkel en la bahía|Caminata por la selva",
+     "Cruzar a La Miel (Panamá)|Mirador de la frontera|Snorkel en la bahía|Caminata por la selva",
      "diciembre a abril", "playa",
      [("Cabañas Sapzurro", "eco")]),
     ("Necoclí", "Antioquia", "Caribe", 170000, "cálido",
@@ -357,7 +359,7 @@ DESTINOS: list[tuple] = [
     ("Panaca y Quimbaya", "Quindío", "Andina", 230000, "templado",
      "familia|naturaleza|diversión",
      "Parque temático agropecuario y fincas campestres con piscina, ideal para viajar con niños en el Eje Cafetero.",
-     "Panaca, parque agropecuario|Show de caballos|Alumbrado de Quimbaya|Fincas con piscina",
+     "Panaca (parque agropecuario)|Show de caballos|Alumbrado de Quimbaya|Fincas con piscina",
      "diciembre y junio a julio", "cafetero",
      [("Hotel Decameron Panaca", "resort"), ("Finca Hotel El Delirio", "finca")]),
     ("Pereira", "Risaralda", "Andina", 210000, "templado",
@@ -513,7 +515,7 @@ DESTINOS: list[tuple] = [
      "cultura|familia|historia|frío",
      "Hogar de la Catedral de Sal, una catedral subterránea tallada en una mina de sal a 180 metros de profundidad.",
      "Catedral de Sal|Centro histórico|Tren turístico de la Sabana|Museo de la Salmuera",
-     "todo el año", "bogota",
+     "todo el año", "colonial",
      [("Hotel Cacique Real", "familiar"), ("Hotel Casa Grande Zipaquirá", "boutique")]),
     ("Guatavita", "Cundinamarca", "Andina", 170000, "frío",
      "cultura|naturaleza|historia|frío",
@@ -618,7 +620,7 @@ DESTINOS: list[tuple] = [
      "deportes acuáticos|descanso|aventura|naturaleza",
      "Embalse con vientos constantes, uno de los mejores lugares del mundo para kitesurf y windsurf.",
      "Kitesurf y windsurf|Paseo en velero|Restaurantes campestres|Museo Calima",
-     "julio a septiembre", "guatape",
+     "julio a septiembre", "montana",
      [("Hotel Los Veleros Calima", "familiar"), ("Glamping Calima", "glamping")]),
     ("San Cipriano", "Valle del Cauca", "Pacífico", 140000, "cálido",
      "naturaleza|ríos|aventura",
@@ -761,6 +763,9 @@ DESTINOS: list[tuple] = [
 # Plantillas de reseñas (positivas / negativas) por aspecto.
 # Se usan para generar reseñas sintéticas coherentes con los puntajes.
 # ---------------------------------------------------------------------------
+# Destinos nuevos al final para no cambiar los id existentes.
+DESTINOS = DESTINOS + NEW_DESTINOS
+
 REVIEW_TEMPLATES: dict[str, dict[str, list[str]]] = {
     "ubicacion": {
         "pos": ["La ubicación es perfecta, cerca de todo.", "Excelente ubicación, se puede caminar a los mejores sitios.",
@@ -847,6 +852,7 @@ def build_destinos() -> pd.DataFrame:
         (nombre, departamento, region, costo, clima, tags, descripcion,
          actividades, temporada, pool, _hoteles) = item
         photo_id = rng.choice(IMAGE_POOLS[pool])
+        actividades = "|".join(dict.fromkeys(actividades.split("|") + EXTRA_ACTIVIDADES.get(nombre, [])))
         rows.append({
             "id": idx, "nombre": nombre, "departamento": departamento, "region": region,
             "costo_diario_cop": int(costo), "clima": clima, "estilo_tags": tags,
@@ -856,6 +862,39 @@ def build_destinos() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _hotel_rows(item: tuple, hoteles: list[tuple[str, str]], first_id: int, rng: random.Random,
+                np_rng: np.random.Generator) -> list[dict]:
+    """Filas de hoteles de un destino con precios, puntajes y reseñas sintéticas."""
+    nombre_destino, departamento, costo = item[0], item[1], item[3]
+    estilo_destino = item[5].split("|")
+    # Factor de precio por destino: los destinos caros encarecen hoteles.
+    factor = float(np.clip(costo / 250000.0, 0.65, 1.6))
+    rows = []
+    for offset, (nombre_hotel, tipo) in enumerate(hoteles):
+        base_price, quality, type_tags = HOTEL_TYPES[tipo]
+        precio = _round_price(base_price * factor * np_rng.uniform(0.82, 1.22))
+        quality_noise = np_rng.normal(0, 0.55)
+        scores = {
+            "puntaje_servicio": _clip_score(quality + quality_noise + np_rng.normal(0, 0.45)),
+            "puntaje_ubicacion": _clip_score(quality + np_rng.normal(0.1, 0.7)),
+            "puntaje_limpieza": _clip_score(quality + quality_noise + np_rng.normal(0, 0.4)),
+            # Calidad-precio penaliza levemente los hoteles más caros del segmento.
+            "puntaje_calidad_precio": _clip_score(
+                quality + 0.6 - (precio / (base_price * factor) - 1.0) * 2.0 + np_rng.normal(0, 0.5)
+            ),
+        }
+        pool = "hotel_eco" if tipo in {"eco", "glamping", "finca"} else (
+            "hotel_boutique" if tipo in {"boutique", "lujo", "resort"} else "hotel_room")
+        tags = "|".join(dict.fromkeys(type_tags.split("|") + estilo_destino[:2]))
+        rows.append({
+            "id": first_id + offset, "nombre": nombre_hotel, "destino": nombre_destino,
+            "departamento": departamento, "precio_noche_cop": precio, **scores,
+            "resenas_texto": generate_reviews(rng, scores, n_reviews=rng.randint(4, 6)),
+            "tags": tags, "imagen_url": build_image_url(rng.choice(IMAGE_POOLS[pool])),
+        })
+    return rows
+
+
 def build_hoteles() -> pd.DataFrame:
     """Construye el DataFrame de hoteles con precios, puntajes y reseñas sintéticas."""
     rng = random.Random(RANDOM_SEED + 1)
@@ -863,33 +902,14 @@ def build_hoteles() -> pd.DataFrame:
     rows = []
     hotel_id = 1
     for item in DESTINOS:
-        nombre_destino, departamento, costo = item[0], item[1], item[3]
-        estilo_destino = item[5].split("|")
-        # Factor de precio por destino: los destinos caros encarecen hoteles.
-        factor = float(np.clip(costo / 250000.0, 0.65, 1.6))
-        for nombre_hotel, tipo in item[10]:
-            base_price, quality, type_tags = HOTEL_TYPES[tipo]
-            precio = _round_price(base_price * factor * np_rng.uniform(0.82, 1.22))
-            quality_noise = np_rng.normal(0, 0.55)
-            scores = {
-                "puntaje_servicio": _clip_score(quality + quality_noise + np_rng.normal(0, 0.45)),
-                "puntaje_ubicacion": _clip_score(quality + np_rng.normal(0.1, 0.7)),
-                "puntaje_limpieza": _clip_score(quality + quality_noise + np_rng.normal(0, 0.4)),
-                # Calidad-precio penaliza levemente los hoteles más caros del segmento.
-                "puntaje_calidad_precio": _clip_score(
-                    quality + 0.6 - (precio / (base_price * factor) - 1.0) * 2.0 + np_rng.normal(0, 0.5)
-                ),
-            }
-            pool = "hotel_eco" if tipo in {"eco", "glamping", "finca"} else (
-                "hotel_boutique" if tipo in {"boutique", "lujo", "resort"} else "hotel_room")
-            tags = "|".join(dict.fromkeys(type_tags.split("|") + estilo_destino[:2]))
-            rows.append({
-                "id": hotel_id, "nombre": nombre_hotel, "destino": nombre_destino,
-                "departamento": departamento, "precio_noche_cop": precio, **scores,
-                "resenas_texto": generate_reviews(rng, scores, n_reviews=rng.randint(4, 6)),
-                "tags": tags, "imagen_url": build_image_url(rng.choice(IMAGE_POOLS[pool])),
-            })
-            hotel_id += 1
+        rows.extend(_hotel_rows(item, item[10], hotel_id, rng, np_rng))
+        hotel_id += len(item[10])
+    # Hoteles adicionales de destinos existentes: al final para conservar los id anteriores.
+    by_name = {item[0]: item for item in DESTINOS}
+    for nombre_destino, hoteles in EXTRA_HOTELES.items():
+        item = by_name[nombre_destino]
+        rows.extend(_hotel_rows(item, hoteles, hotel_id, rng, np_rng))
+        hotel_id += len(hoteles)
     return pd.DataFrame(rows)
 
 
