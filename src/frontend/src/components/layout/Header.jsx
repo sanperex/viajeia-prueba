@@ -1,4 +1,4 @@
-import { AlertTriangle, Menu, Wifi, WifiOff } from "lucide-react";
+import { AlertTriangle, Menu, MessageCircle, PanelRightClose, Wifi, WifiOff } from "lucide-react";
 import NotificationBell from "../notifications/NotificationBell";
 import { useTravelStore } from "../../store/TravelStore";
 import { formatCOP, initials } from "../../utils/format";
@@ -32,7 +32,7 @@ function ContextPills({ context }) {
   );
 }
 
-export default function Header({ title, context, status, onRefresh, onMenu, onOpenTrips, bellOpen, onBellChange, onScheduled, onShowSummary }) {
+export default function Header({ title, context, status, onRefresh, onMenu, chatOpen, onToggleChat, onOpenTrips, bellOpen, onBellChange, onScheduled, onShowSummary }) {
   const { profile } = useTravelStore();
   const s = STATUS[status];
   return (
@@ -51,6 +51,19 @@ export default function Header({ title, context, status, onRefresh, onMenu, onOp
         title="Verificar conexión con el backend"
       >
         <s.icon className="h-3.5 w-3.5" /> {s.label}
+      </button>
+      <button
+        type="button"
+        onClick={onToggleChat}
+        aria-pressed={chatOpen}
+        className={`inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold ring-1 transition ${
+          chatOpen ? "bg-cielo-50 text-cielo-700 ring-cielo-100 hover:bg-cielo-100" : "bg-cielo-600 text-white ring-cielo-600 shadow-soft hover:bg-cielo-700"
+        }`}
+        aria-label={chatOpen ? "Guardar chat" : "Abrir chat"}
+        title={chatOpen ? "Guardar chat" : "Abrir chat"}
+      >
+        {chatOpen ? <PanelRightClose className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />}
+        <span className="hidden sm:inline">{chatOpen ? "Guardar chat" : "Chat"}</span>
       </button>
       <NotificationBell open={bellOpen} onOpenChange={onBellChange} onScheduled={onScheduled} onShowSummary={onShowSummary} />
       <button

@@ -3,15 +3,38 @@ import { Mic, Square, Volume2, VolumeX } from "lucide-react";
 
 const SpeechRecognitionApi =
   typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
-const BAR_COUNT = 24;
+const BAR_COUNT = 14;
+const LANGS = ["es-CO", "es-419", "es-ES"]; // si un idioma no está disponible se prueba el siguiente
 
 const VOICE_ERRORS = {
-  "not-allowed": "Permiso de micrófono denegado. Actívalo en el navegador o escribe tu consulta.",
-  "service-not-allowed": "El navegador bloqueó el reconocimiento de voz. Escribe tu consulta.",
-  "no-speech": "No escuché nada. Intenta hablar más cerca del micrófono.",
-  "audio-capture": "No encontré un micrófono disponible.",
-  network: "El reconocimiento de voz necesita conexión a internet.",
+  "not-allowed": "Permiso de micrófono denegado. Toca el candado junto a la dirección, permite el micrófono y recarga.",
+  "service-not-allowed": "El navegador bloqueó el dictado. Usa Chrome o Edge, o escribe tu consulta.",
+  "no-speech": "No escuché nada. Habla apenas aparezcan las barras y más cerca del micrófono.",
+  "audio-capture": "No encontré un micrófono. Revisa que esté conectado y elegido en Windows.",
+  network:
+    "El dictado usa el servicio de voz del navegador y no respondió. Revisa tu internet; en Brave, Opera o Firefox no funciona: usa Chrome o Edge.",
 };
+
+// getUserMedia falla con estos nombres; se traducen para que el usuario sepa qué hacer.
+const MEDIA_ERRORS = {
+  NotAllowedError: VOICE_ERRORS["not-allowed"],
+  SecurityError: VOICE_ERRORS["not-allowed"],
+  NotFoundError: VOICE_ERRORS["audio-capture"],
+  NotReadableError: "El micrófono está ocupado por otra app (Zoom, Teams, Discord…). Ciérrala y vuelve a intentar.",
+};
+
+/** Navegadores que exponen la API de dictado pero no la hacen funcionar. */
+function unsupportedBrowserReason() {
+  if (!SpeechRecognitionApi) return "Tu navegador no soporta dictado por voz. Usa Chrome o Edge, o escribe tu consulta.";
+  const ua = navigator.userAgent || "";
+  if (navigator.brave || / OPR\//.test(ua) || /Electron\/| Claude\//.test(ua)) {
+    return "Este navegador no trae el servicio de dictado. Abre la app en Chrome o Edge para usar el micrófono.";
+  }
+  if (!window.isSecureContext) {
+    return "El micrófono solo funciona en http://localhost o con https. Abre la app desde localhost.";
+  }
+  return null;
+}
 
 /** Lee un texto en voz alta en español de Colombia (Text-to-Speech). */
 export function speakText(text, { onEnd } = {}) {
@@ -61,9 +84,9 @@ const VoiceControls = forwardRef(function VoiceControls(
     setLevels(Array(BAR_COUNT).fill(0.08));
   }, []);
 
-  const startVisualizer = useCallback(async () => {
+  /** Dibuja la onda con un stream ya abierto (no pide permiso otra vez). */
+  const startVisualizer = useCallback((stream) => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const context = new (window.AudioContext || window.webkitAudioContext)();
       const analyser = context.createAnalyser();
       analyser.fftSize = 128;
@@ -77,7 +100,8 @@ const VoiceControls = forwardRef(function VoiceControls(
       };
       audioRef.current = { stream, context, frame: requestAnimationFrame(tick) };
     } catch {
-      // Sin visualizador (permiso o hardware): el dictado sigue funcionando si es posible.
+      // Sin visualizador: el dictado sigue funcionando.
+      audioRef.current = { stream, context: null, frame: null };
     }
   }, []);
 
@@ -85,49 +109,76 @@ const VoiceControls = forwardRef(function VoiceControls(
     recognitionRef.current?.stop();
   }, []);
 
-  const startListening = useCallback(() => {
-    if (!SpeechRecognitionApi) {
-      onError?.("Tu navegador no soporta dictado por voz. Prueba con Chrome o Edge, o escribe tu consulta.");
+  const startListening = useCallback(async () => {
+    if (recognitionRef.current || disabled) return;
+    const reason = unsupportedBrowserReason();
+    if (reason) {
+      onError?.(reason);
       return;
     }
-    if (recognitionRef.current || disabled) return;
-    const recognition = new SpeechRecognitionApi();
-    recognition.lang = "es-CO";
-    recognition.interimResults = true;
-    recognition.continuous = false;
-    recognition.maxAlternatives = 1;
-    finalTextRef.current = "";
-
-    recognition.onstart = () => {
-      setIsListening(true);
-      stopSpeaking();
-      startVisualizer();
-    };
-    recognition.onresult = (event) => {
-      let interim = "";
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const transcript = event.results[i][0].transcript;
-        if (event.results[i].isFinal) finalTextRef.current += transcript;
-        else interim += transcript;
-      }
-      onTranscript?.((finalTextRef.current + " " + interim).trim());
-    };
-    recognition.onerror = (event) => {
-      if (event.error !== "aborted") onError?.(VOICE_ERRORS[event.error] || "No pude entender el audio. Intenta de nuevo.");
-    };
-    recognition.onend = () => {
-      setIsListening(false);
-      stopVisualizer();
-      recognitionRef.current = null;
-      const text = finalTextRef.current.trim();
-      if (text) onFinalTranscript?.(text);
-    };
-    recognitionRef.current = recognition;
+    // 1) Pedir el micrófono primero: así el permiso sale una sola vez y los errores son claros.
+    let stream = null;
     try {
-      recognition.start();
-    } catch {
-      recognitionRef.current = null;
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      onError?.(MEDIA_ERRORS[error?.name] || "No pude abrir el micrófono. Revisa el permiso del navegador.");
+      return;
     }
+    // 2) Dictado con la API del navegador; si el idioma no está, se prueba el siguiente.
+    const run = (langIndex) => {
+      const recognition = new SpeechRecognitionApi();
+      recognition.lang = LANGS[langIndex];
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+      finalTextRef.current = "";
+      let retrying = false;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        stopSpeaking();
+        if (!audioRef.current.stream) startVisualizer(stream);
+      };
+      recognition.onresult = (event) => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finalTextRef.current += transcript;
+          else interim += transcript;
+        }
+        onTranscript?.((finalTextRef.current + " " + interim).trim());
+      };
+      recognition.onerror = (event) => {
+        if (event.error === "language-not-supported" && langIndex + 1 < LANGS.length) {
+          retrying = true;
+          return;
+        }
+        if (event.error !== "aborted") onError?.(VOICE_ERRORS[event.error] || "No pude entender el audio. Intenta de nuevo.");
+      };
+      recognition.onend = () => {
+        recognitionRef.current = null;
+        if (retrying) {
+          run(langIndex + 1);
+          return;
+        }
+        setIsListening(false);
+        stream.getTracks().forEach((track) => track.stop()); // por si terminó antes de arrancar la onda
+        stopVisualizer();
+        const text = finalTextRef.current.trim();
+        if (text) onFinalTranscript?.(text);
+      };
+      recognitionRef.current = recognition;
+      try {
+        recognition.start();
+      } catch {
+        recognitionRef.current = null;
+        setIsListening(false);
+        stream.getTracks().forEach((track) => track.stop());
+        stopVisualizer();
+        onError?.("No pude iniciar el dictado. Recarga la página e intenta de nuevo.");
+      }
+    };
+    run(0);
   }, [disabled, onError, onFinalTranscript, onTranscript, startVisualizer, stopVisualizer]);
 
   useImperativeHandle(ref, () => ({ startListening, stopListening }), [startListening, stopListening]);

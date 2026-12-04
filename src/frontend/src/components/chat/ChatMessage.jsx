@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, BedDouble, Check, Compass, Copy, MapPinned, RefreshCw, Sparkles, Volume2 } from "lucide-react";
+import { AlertTriangle, BedDouble, Check, Compass, Copy, LayoutGrid, MapPinned, RefreshCw, Sparkles, Volume2 } from "lucide-react";
 import RecommendationCard from "../cards/RecommendationCard";
 import { speakText } from "./VoiceControls";
 
@@ -10,7 +10,7 @@ const MODE_LABELS = {
   hoteles: "Modo: hoteles por ciudad",
 };
 
-export function ThinkingIndicator() {
+export function ThinkingIndicator({ compact = false }) {
   return (
     <div className="flex gap-3 animate-fade-up" role="status" aria-live="polite">
       <div className="hidden h-9 w-9 flex-none items-center justify-center rounded-2xl bg-cielo-100 sm:flex">
@@ -29,7 +29,7 @@ export function ThinkingIndicator() {
             ))}
           </span>
         </div>
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {!compact && <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <div key={i} className="overflow-hidden rounded-2xl border border-pizarra-100 bg-white">
               <div className="skeleton aspect-video rounded-none" />
@@ -40,7 +40,7 @@ export function ThinkingIndicator() {
               </div>
             </div>
           ))}
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -123,7 +123,23 @@ function CardGroup({ title, icon: Icon, cards, onOpenCard }) {
   );
 }
 
-export default function ChatMessage({ message, onSuggestion, onRetry, onOpenCard, isLast }) {
+/** Versión corta para el panel del chat: sin tarjetas, con botón para verlas en el centro. */
+function CardsLink({ count, focused, onShowCards }) {
+  if (!count) return null;
+  return (
+    <button
+      type="button"
+      onClick={onShowCards}
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+        focused ? "bg-cielo-600 text-white" : "bg-cielo-50 text-cielo-700 hover:bg-cielo-100"
+      }`}
+    >
+      <LayoutGrid className="h-3.5 w-3.5" /> {focused ? `Viendo ${count} tarjetas` : `Ver ${count} tarjetas`}
+    </button>
+  );
+}
+
+export default function ChatMessage({ message, onSuggestion, onRetry, onOpenCard, isLast, compact = false, focused = false, onShowCards }) {
   if (message.role === "user") {
     return (
       <div className="flex justify-end animate-fade-up">
@@ -140,10 +156,10 @@ export default function ChatMessage({ message, onSuggestion, onRetry, onOpenCard
   const hotels = cards.filter((c) => c.type === "hotel");
   return (
     <div className="flex gap-3 animate-fade-up">
-      <div className={`hidden h-9 w-9 flex-none items-center justify-center rounded-2xl sm:flex ${isError ? "bg-rose-100" : "bg-cielo-100"}`}>
+      <div className={`hidden h-9 w-9 flex-none items-center justify-center rounded-2xl ${compact ? "" : "sm:flex"} ${isError ? "bg-rose-100" : "bg-cielo-100"}`}>
         {isError ? <AlertTriangle className="h-4 w-4 text-rose-600" /> : <Compass className="h-4 w-4 text-cielo-600" />}
       </div>
-      <div className="min-w-0 flex-1 space-y-5">
+      <div className={`min-w-0 flex-1 ${compact ? "space-y-3" : "space-y-5"}`}>
         <div
           className={`max-w-3xl rounded-2xl rounded-tl-md px-4 py-3 text-sm leading-relaxed ${
             isError ? "border border-rose-200 bg-rose-50 text-rose-900" : "border border-pizarra-100 bg-white text-pizarra-800 shadow-soft"
@@ -179,6 +195,9 @@ export default function ChatMessage({ message, onSuggestion, onRetry, onOpenCard
           )}
         </div>
 
+        {compact ? (
+          <CardsLink count={cards.length} focused={focused} onShowCards={onShowCards} />
+        ) : (<>
         <CardGroup
           title={destinations.length === 1 ? "Destino" : "Destinos recomendados"}
           icon={MapPinned}
@@ -186,6 +205,7 @@ export default function ChatMessage({ message, onSuggestion, onRetry, onOpenCard
           onOpenCard={onOpenCard}
         />
         <CardGroup title="Hoteles para reservar" icon={BedDouble} cards={hotels} onOpenCard={onOpenCard} />
+        </>)}
 
         {isLast && message.suggestions?.length > 0 && (
           <div className="flex flex-wrap gap-2">

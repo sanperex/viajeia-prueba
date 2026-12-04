@@ -52,3 +52,19 @@
 **Archivos tocados:** `src/backend/{config,storage,deps,seed}.py`, `src/backend/routers/*`, `src/backend/schemas/user.py`, `src/backend/services/trips_service.py`, `src/backend/main.py`, `src/ml_core/hotel_ranker.py`, `tests/{conftest,test_user_api}.py`, `src/frontend/src/**`, `docs/*`, `README.md`, `.env.example`, `.gitignore`.
 
 **Qué falta:** micrófono real (T05), entrega final (T09). Sin login real (usuario por cabecera).
+
+## 2026-12-04
+**Qué se hizo:** chat en panel derecho plegable y micrófono más robusto.
+- `ChatPanel.jsx` nuevo: conversación + caja de texto a la derecha. En pantalla grande empuja el contenido; en celular se abre encima. Botón "Chat / Guardar chat" en el encabezado; el estado se recuerda (`viajaia.chatOpen`).
+- Centro: tarjetas de la respuesta elegida ("Resultados para…"). En el panel cada respuesta tiene "Ver N tarjetas". En celular el panel se cierra al enviar.
+- Micrófono: pide permiso con `getUserMedia` antes del dictado (errores claros: permiso, sin micrófono, ocupado por otra app), avisa en Brave/Opera/Electron/panel de Claude, prueba es-CO → es-419 → es-ES, libera el micrófono si falla.
+- Chips de modos ahora bajan de línea.
+
+**Archivos tocados:** `src/frontend/src/App.jsx`, `components/chat/{ChatPanel,ChatMessage,ChatComposer,VoiceControls,QuickModes}.jsx`, `components/layout/Header.jsx`.
+
+**Qué falta:** probar el dictado con micrófono real en Chrome o Edge (T05); el panel del navegador de Claude bloquea el micrófono.
+
+## 2026-12-04 (despliegue)
+**Qué se hizo:** guía para desplegar en Render (backend Web Service + frontend Static Site, variables, CORS, límites del plan gratis).
+**Archivos tocados:** `.claude/docs/despliegue-render.md`, `.claude/CLAUDE.md`.
+**Qué falta:** hacer commit y push de los cambios del panel del chat y del micrófono; crear los servicios en Render.

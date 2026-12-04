@@ -33,7 +33,7 @@ const ChatComposer = forwardRef(function ChatComposer(
   };
 
   return (
-    <div className="border-t border-pizarra-100 bg-white px-4 pb-4 pt-3 sm:px-6">
+    <div className="border-t border-pizarra-100 bg-white px-4 pb-4 pt-3">
       <div className="mx-auto max-w-4xl">
         {notice && (
           <p className="mb-2 rounded-xl bg-durazno-50 px-3 py-2 text-xs font-medium text-durazno-900 ring-1 ring-durazno-100 animate-fade-up" role="alert">

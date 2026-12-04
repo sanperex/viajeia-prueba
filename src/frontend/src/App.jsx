@@ -4,6 +4,7 @@ import Sidebar from "./components/layout/Sidebar";
 import Header from "./components/layout/Header";
 import ChatMessage, { ThinkingIndicator } from "./components/chat/ChatMessage";
 import ChatComposer from "./components/chat/ChatComposer";
+import ChatPanel from "./components/chat/ChatPanel";
 import WelcomeScreen from "./components/chat/WelcomeScreen";
 import { speakText, stopSpeaking } from "./components/chat/VoiceControls";
 import HotelDetailModal from "./components/booking/HotelDetailModal";
@@ -17,6 +18,8 @@ import { createId } from "./utils/format";
 
 const STORAGE_ACTIVE = "viajaia.activeChat.v2";
 const STORAGE_HANDS_FREE = "viajaia.handsFree";
+const STORAGE_CHAT_OPEN = "viajaia.chatOpen";
+const isSmallScreen = () => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches;
 
 export default function App() {
   const { profile, activeReservations, chats: safeChats, addChat, updateChat, deleteChat, clearChats, syncNow, syncState } = useTravelStore();
@@ -28,6 +31,17 @@ export default function App() {
   const [backendStatus, setBackendStatus] = useState("checking");
   const [stats, setStats] = useState(null); // { destinos, hoteles } del backend
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Panel del chat a la derecha: en pantalla grande se recuerda abierto/cerrado; en celular arranca cerrado.
+  const [chatOpenSaved, setChatOpenSaved] = usePersistentState(STORAGE_CHAT_OPEN, true);
+  const [chatOpen, setChatOpenState] = useState(() => (isSmallScreen() ? false : chatOpenSaved));
+  const setChatOpen = useCallback(
+    (open) => {
+      setChatOpenState(open);
+      if (!isSmallScreen()) setChatOpenSaved(open);
+    },
+    [setChatOpenSaved]
+  );
+  const [focusedId, setFocusedId] = useState(null); // respuesta cuyas tarjetas se ven en el centro
   const [bellOpen, setBellOpen] = useState(false);
   const [notice, setNotice] = useState(null);
   const [openCard, setOpenCard] = useState(null);
@@ -61,10 +75,10 @@ export default function App() {
     return () => clearInterval(intervalId);
   }, [refreshHealth]);
 
+  // El centro muestra una respuesta a la vez: al cambiar, vuelve arriba.
   useEffect(() => {
-    if (view === "chat") scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-    else scrollRef.current?.scrollTo({ top: 0 });
-  }, [activeChat?.messages.length, isLoading, view]);
+    scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [activeChat?.id, activeChat?.messages.length, focusedId, isLoading, view]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -83,6 +97,8 @@ export default function App() {
       if (isLoading || !activeChat) return;
       const chatId = activeChat.id;
       setView("chat");
+      setFocusedId(null);
+      if (isSmallScreen()) setChatOpen(false); // en celular se cierra para ver las tarjetas
       stopSpeaking();
       setInput("");
       updateChat(chatId, (chat) => ({
@@ -124,12 +140,13 @@ export default function App() {
         setIsLoading(false);
       }
     },
-    [activeChat, handsFree, isLoading, profile, updateChat]
+    [activeChat, handsFree, isLoading, profile, setChatOpen, updateChat]
   );
 
   // ---------------- Chats ----------------
   const goToChat = (id) => {
     setActiveChatId(id);
+    setFocusedId(null);
     setView("chat");
     setSidebarOpen(false);
   };
@@ -140,7 +157,8 @@ export default function App() {
     if (!existingEmpty) addChat(chat);
     goToChat(chat.id);
     stopSpeaking();
-    composerRef.current?.focus();
+    setChatOpen(true);
+    setTimeout(() => composerRef.current?.focus(), 50);
   };
 
   const handleDeleteChat = (chatId) => {
@@ -164,6 +182,10 @@ export default function App() {
 
   const messages = activeChat?.messages || [];
   const lastError = messages[messages.length - 1]?.role === "error" ? messages[messages.length - 1] : null;
+  const answers = messages.filter((m) => m.role !== "user");
+  const focused = answers.find((m) => m.id === focusedId) || [...answers].reverse().find((m) => m.role === "assistant") || null;
+  const focusedQuestion = focused ? messages.slice(0, messages.indexOf(focused)).reverse().find((m) => m.role === "user") : null;
+  const retryLast = lastError ? () => sendMessage(lastError.retryText, { isRetry: true }) : undefined;
 
   return (
     <div className="flex h-full overflow-hidden bg-white">
@@ -188,6 +210,8 @@ export default function App() {
           status={backendStatus}
           onRefresh={refreshHealth}
           onMenu={() => setSidebarOpen(true)}
+          chatOpen={chatOpen}
+          onToggleChat={() => setChatOpen(!chatOpen)}
           onOpenTrips={openTrips}
           bellOpen={bellOpen}
           onBellChange={setBellOpen}
@@ -213,7 +237,7 @@ export default function App() {
               onAsk={sendMessage}
               onResumeChat={goToChat}
             />
-          ) : messages.length === 0 ? (
+          ) : messages.length === 0 && !isLoading ? (
             <WelcomeScreen
               onPick={(text) => sendMessage(text)}
               name={profile.nombre}
@@ -222,23 +246,50 @@ export default function App() {
               onEditPreferences={() => openTrips("preferencias")}
             />
           ) : (
-            <div className="mx-auto max-w-6xl space-y-8 py-6">
-              {messages.map((message, index) => (
-                <ChatMessage
-                  key={message.id}
-                  message={message}
-                  isLast={index === messages.length - 1}
-                  onSuggestion={(text) => sendMessage(text)}
-                  onOpenCard={setOpenCard}
-                  onRetry={message === lastError ? () => sendMessage(message.retryText, { isRetry: true }) : undefined}
-                />
-              ))}
-              {isLoading && <ThinkingIndicator />}
+            <div className="mx-auto max-w-6xl space-y-6 py-6">
+              {isLoading ? (
+                <ThinkingIndicator />
+              ) : (
+                <>
+                  {focusedQuestion && (
+                    <p className="text-xs font-semibold uppercase tracking-wide text-pizarra-400">
+                      Resultados para: <span className="normal-case tracking-normal text-pizarra-600">“{focusedQuestion.text}”</span>
+                    </p>
+                  )}
+                  {focused ? (
+                    <ChatMessage
+                      message={focused}
+                      isLast={focused === messages[messages.length - 1]}
+                      onSuggestion={(text) => sendMessage(text)}
+                      onOpenCard={setOpenCard}
+                    />
+                  ) : (
+                    lastError && <ChatMessage message={lastError} onRetry={retryLast} />
+                  )}
+                </>
+              )}
             </div>
           )}
         </div>
 
-        {view === "chat" && (
+      </main>
+
+      <ChatPanel
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        messages={messages}
+        isLoading={isLoading}
+        focusedId={focused?.id}
+        onFocus={(id) => {
+          setFocusedId(id);
+          setView("chat");
+          if (isSmallScreen()) setChatOpen(false);
+        }}
+        onSuggestion={(text) => sendMessage(text)}
+        onOpenCard={setOpenCard}
+        lastError={lastError}
+        onRetry={retryLast}
+        composer={
           <ChatComposer
             ref={composerRef}
             value={input}
@@ -250,8 +301,8 @@ export default function App() {
             notice={notice}
             onNotice={setNotice}
           />
-        )}
-      </main>
+        }
+      />
 
       {openCard?.type === "hotel" && (
         <HotelDetailModal
