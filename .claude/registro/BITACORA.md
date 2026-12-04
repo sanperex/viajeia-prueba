@@ -68,3 +68,8 @@
 **Qué se hizo:** guía para desplegar en Render (backend Web Service + frontend Static Site, variables, CORS, límites del plan gratis).
 **Archivos tocados:** `.claude/docs/despliegue-render.md`, `.claude/CLAUDE.md`.
 **Qué falta:** hacer commit y push de los cambios del panel del chat y del micrófono; crear los servicios en Render.
+
+## 2026-12-04 (render.yaml)
+**Qué se hizo:** Blueprint `render.yaml`: backend Python (free, virginia, seed al arrancar, health `/api/health`) y frontend estático (`src/frontend`, `npm ci`, Node 22, rewrite a `index.html`). Filtros de build para que cada uno se despliegue solo cuando cambian sus archivos.
+**Archivos tocados:** `render.yaml`, `.claude/docs/despliegue-render.md`, `.claude/CLAUDE.md`.
+**Qué falta:** commit + push y aplicar el Blueprint en Render; ajustar URLs si Render agrega sufijo.

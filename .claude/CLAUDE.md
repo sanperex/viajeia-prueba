@@ -17,6 +17,6 @@
 
 **Estado (2026-12-03):** funcional. 132 pruebas pasan. Catálogo: 118 destinos, 314 hoteles (ampliación en `src/ml_core/catalog_extra.py`, al final para no cambiar ids). El chat completa el contexto con las preferencias del perfil (`routers/chat.py::with_profile_defaults`); nombrar un destino lo fija (A→B) y hay corrección difusa de nombres para voz/typos. Backend completo con SQLite (reservas, agenda, chats, favoritos, perfil, notificaciones). Frontend blanco + pastel conectado con cola offline. Falta probar el dictado con micrófono real (T05) y la entrega final (T09).
 
-Despliegue: `.claude/docs/despliegue-render.md` (Render: Web Service + Static Site).
+Despliegue: `render.yaml` (Blueprint de Render: `viajaia-api` + `viajaia`). Guía: `.claude/docs/despliegue-render.md`.
 
 Docs rectores: `docs/` (guía de estudio: `docs/GUIA_DEL_PROYECTO.md`). Bitácora: `.claude/registro/BITACORA.md`. Decisiones: `.claude/decisiones/`.

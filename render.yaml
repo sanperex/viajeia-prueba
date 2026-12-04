@@ -1,0 +1,58 @@
+# Blueprint de Render para ViajaIA: backend FastAPI + frontend estático (Vite).
+# Uso: Render → New → Blueprint → elige este repo. Guía: .claude/docs/despliegue-render.md
+#
+# OJO: las URLs de abajo suponen que Render asigna exactamente
+#   https://viajaia-api.onrender.com  (backend)
+#   https://viajaia.onrender.com      (frontend)
+# Si el nombre ya estaba ocupado, Render agrega un sufijo (ej. viajaia-api-ab12).
+# En ese caso corrige VIAJAIA_ALLOWED_ORIGINS y VITE_API_URL en el panel y vuelve a desplegar.
+
+services:
+  # ---------- Backend: API FastAPI + modelos de ML ----------
+  - type: web
+    name: viajaia-api
+    runtime: python
+    plan: free
+    region: virginia
+    buildCommand: pip install -r requirements.txt
+    # El seed recrea los datos demo: en el plan gratis la base SQLite se borra en cada reinicio.
+    startCommand: python -m src.backend.seed && uvicorn src.backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    buildFilter:
+      ignoredPaths:
+        - src/frontend/**
+        - docs/**
+        - notebooks/**
+        - "**/*.md"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: VIAJAIA_ALLOWED_ORIGINS
+        value: https://viajaia.onrender.com
+      - key: VIAJAIA_DEFAULT_USER
+        value: demo
+
+  # ---------- Frontend: sitio estático de Vite ----------
+  - type: web
+    name: viajaia
+    runtime: static
+    rootDir: src/frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - src/frontend/**
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Vite mete estas variables al compilar: si cambian, hay que volver a desplegar.
+      - key: VITE_API_URL
+        value: https://viajaia-api.onrender.com
+      - key: VITE_USER_ID
+        value: demo
